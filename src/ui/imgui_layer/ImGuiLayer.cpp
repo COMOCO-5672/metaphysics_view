@@ -117,18 +117,24 @@ bool openFileDialog(char *outPath,
     return false;
 }
 
-bool savePngDialog(char *outPath, size_t outPathSize)
+bool saveFileDialog(char *outPath,
+                    size_t outPathSize,
+                    const char *filter,
+                    const char *defaultExt,
+                    const char *defaultName,
+                    const char *title)
 {
     OPENFILENAMEA ofn {};
-    char szFile[512] = "render_output.png";
+    char szFile[512] = {};
+    strncpy_s(szFile, defaultName, sizeof(szFile) - 1);
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = GetActiveWindow();
     ofn.lpstrFile = szFile;
     ofn.nMaxFile = sizeof(szFile);
-    ofn.lpstrFilter = "PNG Image (*.png)\0*.png\0All Files (*.*)\0*.*\0";
-    ofn.lpstrDefExt = "png";
+    ofn.lpstrFilter = filter;
+    ofn.lpstrDefExt = defaultExt;
     ofn.nFilterIndex = 1;
-    ofn.lpstrTitle = "Save Viewport Render";
+    ofn.lpstrTitle = title;
     ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
 
     if (GetSaveFileNameA(&ofn) == TRUE) {
@@ -136,6 +142,13 @@ bool savePngDialog(char *outPath, size_t outPathSize)
         return true;
     }
     return false;
+}
+
+bool savePngDialog(char *outPath, size_t outPathSize)
+{
+    return saveFileDialog(outPath, outPathSize,
+                          "PNG Image (*.png)\0*.png\0All Files (*.*)\0*.*\0",
+                          "png", "render_output.png", "Save Viewport Render");
 }
 #endif
 
@@ -419,6 +432,29 @@ void ImGuiLayer::renderTopMenuBar(AppState &state)
 #endif
         }
         ImGui::Separator();
+        if (ImGui::MenuItem("Open Studio Scene (.mscene)...")) {
+#ifdef TARGET_WINDOWS
+            char path[512] = {};
+            if (openFileDialog(path, sizeof(path),
+                               "Metaphysics Scene (*.mscene)\0*.mscene\0All Files (*.*)\0*.*\0",
+                               "Open Studio Scene") &&
+                m_on_load_scene_) {
+                m_on_load_scene_(path);
+            }
+#endif
+        }
+        if (ImGui::MenuItem("Save Studio Scene (.mscene)...")) {
+#ifdef TARGET_WINDOWS
+            char path[512] = {};
+            if (saveFileDialog(path, sizeof(path),
+                               "Metaphysics Scene (*.mscene)\0*.mscene\0All Files (*.*)\0*.*\0",
+                               "mscene", "studio_scene.mscene", "Save Studio Scene") &&
+                m_on_save_scene_) {
+                m_on_save_scene_(path);
+            }
+#endif
+        }
+        ImGui::Separator();
         if (ImGui::MenuItem("Clear Scene")) {
             if (state.currentScene) {
                 state.currentScene->Clear();
@@ -431,6 +467,18 @@ void ImGuiLayer::renderTopMenuBar(AppState &state)
             if (m_on_exit_) {
                 m_on_exit_();
             }
+        }
+        ImGui::EndMenu();
+    }
+
+    if (ImGui::BeginMenu("Edit")) {
+        const bool canUndo = m_transform_history_ && m_transform_history_->CanUndo();
+        const bool canRedo = m_transform_history_ && m_transform_history_->CanRedo();
+        if (ImGui::MenuItem("Undo Transform", "Ctrl+Z", false, canUndo) && m_on_undo_) {
+            m_on_undo_();
+        }
+        if (ImGui::MenuItem("Redo Transform", "Ctrl+Y", false, canRedo) && m_on_redo_) {
+            m_on_redo_();
         }
         ImGui::EndMenu();
     }
@@ -802,7 +850,8 @@ void ImGuiLayer::renderViewportPanel(AppState &state, float x, float y, float wi
                                       state.renderSettings.gizmoMode,
                                       state.renderSettings.gizmoSpace,
                                       vpPos,
-                                      vpSize);
+                                      vpSize,
+                                      m_transform_history_);
     }
     m_transform_gizmo_.DrawOrientationWidget(state.camera, vpPos, vpSize);
 
@@ -810,7 +859,7 @@ void ImGuiLayer::renderViewportPanel(AppState &state, float x, float y, float wi
     ImGui::SetCursorScreenPos(ImVec2(vpPos.x + 10.0f, vpPos.y + 10.0f));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.08f, 0.09f, 0.11f, 0.78f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f, 4.0f));
-    ImGui::BeginChild("##ViewportToolbar", ImVec2(390.0f, 30.0f), true,
+    ImGui::BeginChild("##ViewportToolbar", ImVec2(475.0f, 30.0f), true,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
     auto gizmoBtn = [&](const char *label, GizmoMode mode)
@@ -841,6 +890,16 @@ void ImGuiLayer::renderViewportPanel(AppState &state, float x, float y, float wi
     ImGui::SameLine(0.0f, 4.0f);
     if (ImGui::SmallButton(state.renderSettings.showSelectionOutline ? "Wire:ON" : "Wire:OFF")) {
         state.renderSettings.showSelectionOutline = !state.renderSettings.showSelectionOutline;
+    }
+    ImGui::SameLine(0.0f, 4.0f);
+    if (state.renderSettings.turntableEnabled) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.278f, 0.447f, 0.702f, 1.0f));
+    }
+    if (ImGui::SmallButton("Turntable")) {
+        state.renderSettings.turntableEnabled = !state.renderSettings.turntableEnabled;
+    }
+    if (state.renderSettings.turntableEnabled) {
+        ImGui::PopStyleColor();
     }
 
     ImGui::EndChild();
@@ -1331,6 +1390,10 @@ void ImGuiLayer::renderRenderSettingsTab(AppState &state)
             if (ImGui::SliderFloat("Fly Speed", &speed, 0.5f, 25.0f)) {
                 state.camera->SetMovementSpeed(speed);
             }
+        }
+        ImGui::Checkbox("Turntable Auto-Orbit", &rs.turntableEnabled);
+        if (rs.turntableEnabled) {
+            ImGui::SliderFloat("Turntable Speed (deg/s)", &rs.turntableSpeedDegPerSec, -90.0f, 90.0f);
         }
     }
 

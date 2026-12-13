@@ -88,6 +88,17 @@ public:
     {
         m_on_screenshot_ = std::move(callback);
     }
+    void OnSaveSceneRequest(std::function<void(const std::string &)> callback)
+    {
+        m_on_save_scene_ = std::move(callback);
+    }
+    void OnLoadSceneRequest(std::function<void(const std::string &)> callback)
+    {
+        m_on_load_scene_ = std::move(callback);
+    }
+    void OnUndoRequest(std::function<void()> callback) { m_on_undo_ = std::move(callback); }
+    void OnRedoRequest(std::function<void()> callback) { m_on_redo_ = std::move(callback); }
+    void SetTransformHistory(TransformHistory *history) { m_transform_history_ = history; }
     void OnFocusSelectionRequest(std::function<void()> callback)
     {
         m_on_focus_selection_ = std::move(callback);
@@ -114,9 +125,14 @@ private:
     std::function<void(const std::string &)> m_on_model_load_;
     std::function<void(const std::string &)> m_on_hdri_load_;
     std::function<void(const std::string &)> m_on_screenshot_;
+    std::function<void(const std::string &)> m_on_save_scene_;
+    std::function<void(const std::string &)> m_on_load_scene_;
+    std::function<void()> m_on_undo_;
+    std::function<void()> m_on_redo_;
     std::function<void()> m_on_focus_selection_;
     std::function<void()> m_on_exit_;
 
+    TransformHistory *m_transform_history_ = nullptr;
     TransformGizmo m_transform_gizmo_;
 
     char m_model_path_buffer_[512] = {};

@@ -4,8 +4,10 @@
 #include <GLFW/glfw3.h>
 
 #include "../core/camera/Camera.h"
+#include "../core/history/TransformHistory.h"
 #include "../core/renderer/ISceneRenderer.h"
 #include "../core/scene/Scene.h"
+#include "../core/scene/SceneSerializer.h"
 #include "../core/threading/AsyncAssetLoader.h"
 #include "../platform/opengl/OpenGLRenderer.h"
 #include "../ui/blender_ui/BlenderUI.h"
@@ -52,6 +54,10 @@ private:
     void focusCameraOnSelection();
     void loadStartupAssets();
     void saveScreenshot(const std::string &path);
+    void saveStudioScene(const std::string &path);
+    void loadStudioScene(const std::string &path);
+    void undoTransform();
+    void redoTransform();
     void pushNotification(const std::string &message, float durationSec = 4.0f);
     glm::vec3 computeSpawnPosition() const;
     bool isPointInsideViewport(double x, double y) const;
@@ -78,6 +84,8 @@ private:
     std::unique_ptr<ImGuiLayer> m_imgui_layer_;
     std::unique_ptr<BlenderUI> m_blender_ui_;
     std::unique_ptr<AsyncAssetLoader> m_asset_loader_;
+    TransformHistory m_transform_history_;
+    std::vector<SerializedEntityRecord> m_pending_scene_entities_;
 
     AppState m_app_state_;
     RendererAPIType m_active_api_ = RendererAPIType::OpenGL;

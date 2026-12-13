@@ -42,6 +42,10 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/model/Model.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/scene/Scene.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/scene/Scene.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/scene/SceneSerializer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/scene/SceneSerializer.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/history/TransformHistory.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/history/TransformHistory.h
 )
 
 # OpenGL platform sources

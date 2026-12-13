@@ -173,6 +173,11 @@ bool Application::Init(const ApplicationOptions &options)
         m_imgui_layer_->OnModelLoadRequest([this](const std::string &path) { loadModelAsync(path, false); });
         m_imgui_layer_->OnHdriLoadRequest([this](const std::string &path) { loadHdriAsync(path); });
         m_imgui_layer_->OnScreenshotRequest([this](const std::string &path) { saveScreenshot(path); });
+        m_imgui_layer_->OnSaveSceneRequest([this](const std::string &path) { saveStudioScene(path); });
+        m_imgui_layer_->OnLoadSceneRequest([this](const std::string &path) { loadStudioScene(path); });
+        m_imgui_layer_->OnUndoRequest([this]() { undoTransform(); });
+        m_imgui_layer_->OnRedoRequest([this]() { redoTransform(); });
+        m_imgui_layer_->SetTransformHistory(&m_transform_history_);
         m_imgui_layer_->OnFocusSelectionRequest([this]() { focusCameraOnSelection(); });
         m_imgui_layer_->OnExitRequest([this]()
                                       {
@@ -322,6 +327,13 @@ void Application::update(float deltaTime)
             std::max(0.0f, m_app_state_.statusNotificationTimer - deltaTime);
     }
 
+    // Turntable auto-orbit showcase mode
+    if (m_app_state_.renderSettings.turntableEnabled && m_app_state_.camera &&
+        m_drag_mode_ == CameraDragMode::None) {
+        const float degDelta = m_app_state_.renderSettings.turntableSpeedDegPerSec * deltaTime;
+        m_app_state_.camera->Orbit(degDelta / 0.35f, 0.0f);
+    }
+
     // Resize offscreen render target to match the ImGui viewport size
     if (m_renderer_ && m_renderer_->UsesOffscreenViewport() && m_imgui_layer_) {
         const uint32_t vpW = static_cast<uint32_t>(std::max(m_app_state_.viewportRect.width, 64.0f));
@@ -438,6 +450,19 @@ void Application::applyLoadedModel(const std::shared_ptr<Model> &model, bool rep
     auto entity = m_app_state_.currentScene->CreateEntity(model->GetName(), model);
     entity->SetPosition(spawnPos);
 
+    // Apply deferred serialized transform if this model was loaded via .mscene
+    for (auto it = m_pending_scene_entities_.begin(); it != m_pending_scene_entities_.end(); ++it) {
+        if (resolveProjectPath(it->modelPath) == resolveProjectPath(model->GetPath())) {
+            entity->SetName(it->name);
+            entity->SetPosition(it->position);
+            entity->SetRotation(it->rotation);
+            entity->SetScale(it->scale);
+            entity->SetVisible(it->visible);
+            m_pending_scene_entities_.erase(it);
+            break;
+        }
+    }
+
     if (m_app_state_.selectedEntity) {
         m_app_state_.selectedEntity->SetSelected(false);
     }
@@ -545,6 +570,89 @@ void Application::saveScreenshot(const std::string &path)
     }
     else {
         pushNotification("Failed to save render: " + path);
+    }
+}
+
+void Application::saveStudioScene(const std::string &path)
+{
+    if (SceneSerializer::SaveToFile(path, m_app_state_.currentScene, m_app_state_.camera,
+                                    m_app_state_.renderSettings)) {
+        pushNotification("Saved scene: " + std::filesystem::path(path).filename().string());
+    }
+    else {
+        pushNotification("Failed to save scene");
+    }
+}
+
+void Application::loadStudioScene(const std::string &path)
+{
+    LoadedSceneDocument doc;
+    if (!SceneSerializer::LoadFromFile(path, doc)) {
+        pushNotification("Failed to load scene: " + path);
+        return;
+    }
+
+    m_transform_history_.Clear();
+    m_app_state_.renderSettings = doc.renderSettings;
+    if (m_app_state_.currentScene) {
+        m_app_state_.currentScene->Clear();
+        m_app_state_.currentScene->SetName(doc.sceneName);
+    }
+    m_app_state_.selectedEntity = nullptr;
+    m_app_state_.selectedMesh = nullptr;
+
+    if (m_app_state_.camera) {
+        m_app_state_.camera->SetPosition(doc.cameraPosition);
+        m_app_state_.camera->LookAt(doc.cameraTarget);
+        m_app_state_.camera->SetZoom(doc.cameraZoom);
+    }
+
+    if (!doc.renderSettings.environment.hdriPath.empty()) {
+        loadHdriAsync(doc.renderSettings.environment.hdriPath);
+    }
+
+    for (const auto &rec : doc.entities) {
+        if (rec.modelPath == "<procedural>/cube") {
+            auto e = m_app_state_.currentScene->CreateEntity(rec.name, Model::CreateCube(1.2f));
+            e->SetPosition(rec.position);
+            e->SetRotation(rec.rotation);
+            e->SetScale(rec.scale);
+            e->SetVisible(rec.visible);
+        }
+        else if (rec.modelPath == "<procedural>/sphere") {
+            auto e = m_app_state_.currentScene->CreateEntity(rec.name, Model::CreateSphere(0.85f));
+            e->SetPosition(rec.position);
+            e->SetRotation(rec.rotation);
+            e->SetScale(rec.scale);
+            e->SetVisible(rec.visible);
+        }
+        else if (rec.modelPath == "<procedural>/plane") {
+            auto e = m_app_state_.currentScene->CreateEntity(rec.name, Model::CreatePlane(14.0f, 14.0f));
+            e->SetPosition(rec.position);
+            e->SetRotation(rec.rotation);
+            e->SetScale(rec.scale);
+            e->SetVisible(rec.visible);
+        }
+        else if (!rec.modelPath.empty()) {
+            m_pending_scene_entities_.push_back(rec);
+            loadModelAsync(rec.modelPath, false);
+        }
+    }
+
+    pushNotification("Loaded scene: " + std::filesystem::path(path).filename().string());
+}
+
+void Application::undoTransform()
+{
+    if (m_transform_history_.Undo(m_app_state_.currentScene)) {
+        pushNotification("Undo transform");
+    }
+}
+
+void Application::redoTransform()
+{
+    if (m_transform_history_.Redo(m_app_state_.currentScene)) {
+        pushNotification("Redo transform");
     }
 }
 
@@ -731,6 +839,12 @@ void Application::keyCallback(GLFWwindow *window, int key, int /*scancode*/, int
     }
     else if (key == GLFW_KEY_S && (mods & GLFW_MOD_CONTROL)) {
         s_instance_->saveScreenshot("renders/viewport_capture.png");
+    }
+    else if (key == GLFW_KEY_Z && (mods & GLFW_MOD_CONTROL)) {
+        s_instance_->undoTransform();
+    }
+    else if (key == GLFW_KEY_Y && (mods & GLFW_MOD_CONTROL)) {
+        s_instance_->redoTransform();
     }
     else if (key == GLFW_KEY_F) {
         s_instance_->focusCameraOnSelection();

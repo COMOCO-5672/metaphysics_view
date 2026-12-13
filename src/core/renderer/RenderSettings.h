@@ -152,6 +152,8 @@ struct RenderSettings {
     bool showLightGizmos = false;
     bool showViewportStats = true;
     bool backfaceCulling = false;
+    bool turntableEnabled = false;
+    float turntableSpeedDegPerSec = 24.0f;
     float gridSize = 16.0f;
     float gridSpacing = 1.0f;
 

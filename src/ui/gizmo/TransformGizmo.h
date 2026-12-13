@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/camera/Camera.h"
+#include "../../core/history/TransformHistory.h"
 #include "../../core/renderer/RenderSettings.h"
 #include "../../core/scene/Scene.h"
 
@@ -23,7 +24,8 @@ public:
                     GizmoMode mode,
                     GizmoSpace space,
                     const ImVec2 &viewportPos,
-                    const ImVec2 &viewportSize);
+                    const ImVec2 &viewportSize,
+                    TransformHistory *history = nullptr);
 
     // Draws a Blender-style 3D orientation axis widget in the top-right corner of the viewport.
     // Returns true if the user clicked an axis to snap the camera.

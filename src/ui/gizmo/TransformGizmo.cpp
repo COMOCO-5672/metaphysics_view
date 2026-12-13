@@ -84,7 +84,8 @@ bool TransformGizmo::Manipulate(const std::shared_ptr<Entity> &entity,
                                 GizmoMode mode,
                                 GizmoSpace space,
                                 const ImVec2 &viewportPos,
-                                const ImVec2 &viewportSize)
+                                const ImVec2 &viewportSize,
+                                TransformHistory *history)
 {
     m_hovered_axis_ = -1;
     if (!entity || !camera || mode == GizmoMode::Select || viewportSize.x < 16.0f ||
@@ -202,6 +203,17 @@ bool TransformGizmo::Manipulate(const std::shared_ptr<Entity> &entity,
 
     if (m_active_axis_ >= 0) {
         if (!mouseDown) {
+            if (history && entity) {
+                TransformSnapshot snap;
+                snap.entityId = entity->GetID();
+                snap.beforePosition = m_start_position_;
+                snap.beforeRotation = m_start_rotation_;
+                snap.beforeScale = m_start_scale_;
+                snap.afterPosition = entity->GetPosition();
+                snap.afterRotation = entity->GetRotation();
+                snap.afterScale = entity->GetScale();
+                history->Push(snap);
+            }
             m_active_axis_ = -1;
         }
         else {
