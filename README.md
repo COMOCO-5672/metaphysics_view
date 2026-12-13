@@ -1,89 +1,76 @@
-# metaphysics_view
+# Metaphysics 3D Studio (`metaphysics_view`)
 
-## Current Learning Track
+一款基于 **C++17**、**OpenGL 3.3 Core** 与 **DirectX 11** 双后端的轻量级 **PBR 3D 模型渲染与编辑软件**。提供 Blender 风格多面板工作区、真实 HDRI IBL 环境光、实时阴影、HDR Bloom 后处理、3D 变换 Gizmo 与多线程异步资产加载管线。
 
-- Default renderer: `OpenGL`
-- Default editor UI: `ImGui`
-- Optional Windows renderer override: `METAPHYSICS_RENDERER=dx11`
+---
 
-基于 OpenGL 的 3D 渲染器（C++17）：模型加载（Assimp）、场景与材质、ImGui 界面。详细功能与架构见 [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md)、[ARCHITECTURE.md](ARCHITECTURE.md)。
+## 核心特性
 
-## 依赖说明
+### 1. 现代 PBR 渲染管线（OpenGL 3.3 Core 默认 / DirectX 11 可选）
+- **Cook-Torrance GGX PBR 材质系统**：完整支持 Albedo（sRGB 自动转线性）、法线贴图（TBN 切线空间）、Metallic / Roughness（含 glTF2 打包贴图与独立通道）、Ambient Occlusion、HDR Emissive 自发光、Alpha Mask / Alpha Blend 与双面渲染。
+- **真实 GPU IBL 环境光照（OpenGL）**：支持加载 `.hdr` 等距柱状环境贴图或程序化 Studio / Cyberpunk 穹顶，GPU 实时预计算 **Environment Cubemap (512×512)**、**Diffuse Irradiance Map (32×32)**、**Prefiltered Specular Map (128×128, 5 Mips)** 与 **BRDF Integration LUT (512×512)**。
+- **实时多光源与方向光软阴影**：支持最多 16 盏动态光源（Directional / Point / Spot），2048×2048 深度阴影贴图 + 3×3 PCF 软阴影过滤，内置 4 套工作室灯光预设（Cyberpunk Neon / 3-Point Studio / Daylight Outdoor / Dramatic Rim）。
+- **HDR 后处理与泛光（Bloom）**：离屏 `RGBA16F` MRT 渲染 → 半分辨率 Ping-Pong 高斯模糊 Bloom → ACES Filmic / Reinhard / Neutral 色调映射 + Exposure / Gamma / Vignette。
+- **多着色视图**：`PBR` / `Blinn-Phong` / `Unlit` / `World Normals` / `AO-Rough-Metal` / `Wireframe` / `Solid+Wire`。
 
-| 组件 | 说明 |
-|------|------|
-| **CMake** | ≥ 3.12 |
-| **C++ 编译器** | Windows：Visual Studio 2019+ 或 Build Tools（含 MSVC）；也可用 MinGW 等（需自行用对应 CMake 生成器） |
-| **OpenGL** | 系统驱动即可 |
-| **GLFW / GLM / GLEW** | 仓库内已带：`framework/ui/glfw3`、`framework/ui/glm`、`framework/glew-2.2.0`；若本机已安装，CMake 会优先用系统包 |
-| **Assimp** | 源码在 `metaphysics_deps/assimp`，由 CMake 一并编译（首次较慢） |
-| **imgui** | 源码在 `framework/ui/imgui` |
+### 2. Blender 风格专业工作区 UI
+- **可拖拽分隔条固定布局**：顶部菜单与快捷着色切换栏、左侧 Scene Outliner（支持搜索、子网格/灯光/内嵌相机选择）、中央离屏 3D Viewport、右侧四标签 Inspector（`Object` / `Material` / `Lighting` / `Render`）、底部状态栏。
+- **交互式 3D Transform Gizmo 与视角方向球**：平移 (`G`) / 旋转 (`R`) / 缩放 (`S`)，支持 World / Local 坐标系；右上角 X/Y/Z 方向球一键切换正交视角。
+- **一键导出渲染图**：支持将当前视口渲染结果直接导出为 PNG（`Ctrl+S` 或菜单 `File -> Save Viewport Render`）。
+- **拖放加载**：直接拖入 `.glb` / `.gltf` / `.fbx` / `.obj` / `.dae` / `.stl` 模型或 `.hdr` 环境贴图即可异步加载。
 
-## Windows 上编译（推荐）
+### 3. 多线程异步资产管线与兼容增强
+- **后台线程池（`ThreadPool` + `AsyncAssetLoader`）**：Assimp 模型解析与 `stb_image` 贴图解码完全在后台工作线程执行，主线程无卡顿、视口实时显示加载进度条。
+- **完整节点层级变换 & 内嵌资源**：正确传递 glTF/FBX 节点层级矩阵，支持解析内嵌贴图、灯光与相机（如 `HeroCamera`），并内置 Blender 5.x glTF 导出器负 `texCoord` 自动修复兼容。
 
-在仓库根目录打开 **PowerShell**：
+---
 
+## 快捷操作
+
+| 操作 / 快捷键 | 功能 |
+| :--- | :--- |
+| `鼠标中键拖拽` / `Alt + 左键拖拽` / `左键拖拽` | 围绕目标点旋转视角（Orbit） |
+| `Shift + 鼠标中键拖拽` | 平移视角（Pan） |
+| `鼠标滚轮` | 平滑缩放（Dolly） |
+| `右键拖拽` + `W/A/S/D/Q/E`（`Shift` 加速） | 自由飞行漫游（Fly） |
+| `左键单击` | 射线拾取实体与子网格（自动定位对应材质） |
+| `F` | 聚焦选中物体 |
+| `G` / `R` / `S` | 切换平移 / 旋转 / 缩放 Gizmo |
+| `1` / `3` / `7` | 前视图 / 右视图 / 顶视图 |
+| `Ctrl + O` / `Ctrl + S` | 导入模型 / 保存视口 PNG 截图 |
+| `Delete` | 删除选中实体 |
+
+---
+
+## 编译与运行（Windows）
+
+### 编译
 ```powershell
 .\build.ps1
 ```
-
-- **作用**：创建或使用 `build/` 目录，必要时执行 `cmake ..`，再执行 `cmake --build .`（会编 GLFW、Assimp 和主程序）。
-- **完全清理重编**：`.\build.ps1 -Clean`
-
-若出现「在此系统上禁止运行脚本」，是 PowerShell **执行策略** 限制。可执行：`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`，或单次：`powershell -ExecutionPolicy Bypass -File .\build.ps1`。详见 [BUILD_GUIDE.md](BUILD_GUIDE.md)。
-
-**可执行文件位置**（取决于 CMake 生成器）：
-
-- Visual Studio 默认多为：`build\bin\Debug\metaphysics.exe` 或 `build\bin\Release\metaphysics.exe`
-- 单配置生成器（如 Ninja）：常为 `build\bin\metaphysics.exe`
-
-建议在**可执行文件所在目录**运行，以便加载同目录下的 `glew32.dll` 等：
-
+或使用 CMake 手动构建（推荐 Release 获取最佳帧率）：
 ```powershell
-cd build\bin\Debug   # 若你的 exe 在 Debug 下
-.\metaphysics.exe
+cmake -S . -B build_win_gl
+cmake --build build_win_gl --config Release
 ```
 
-## 手动 CMake（可选）
-
-与脚本等价的大致步骤：
-
+### 运行与后端切换
 ```powershell
-mkdir build -Force; cd build
-cmake ..
-cmake --build .
+# 默认 OpenGL 3.3 PBR 后端
+.\build_win_gl\bin\Release\metaphysics.exe
+
+# 切换到 DirectX 11 后端
+$env:METAPHYSICS_RENDERER = "dx11"
+.\build_win_gl\bin\Release\metaphysics.exe
 ```
 
-指定生成器示例：`cmake -G "Visual Studio 17 2022" -A x64 ..` 或 `cmake -G "Ninja" ..`（需已安装对应工具）。
+### 命令行参数（支持批量验证与截图）
+```powershell
+.\metaphysics.exe --model path/to/scene.glb --hdri path/to/env.hdr --preset cyberpunk --screenshot out.png --frames 25
+```
 
-## 其他文档
+---
 
-- [QUICKSTART.md](QUICKSTART.md) — 运行与操作说明
-- [metaphysics_deps/README.md](metaphysics_deps/README.md) — 第三方依赖目录说明
-## VS Code Workflow
-
-If you prefer VS Code over the full Visual Studio IDE, use the workspace tasks already included in `.vscode/`.
-
-Recommended extensions:
-
-- `ms-vscode.cpptools`
-- `ms-vscode.cmake-tools`
-
-Available VS Code tasks:
-
-- `CMake: Configure (VSCode)`
-- `CMake: Build (VSCode)`
-- `Run: metaphysics (VSCode)`
-- `CMake: Clean (VSCode)`
-
-Notes:
-
-- VS Code builds use `build_vscode/`
-- If `ninja` is installed, the configure task prefers `Ninja`
-- Otherwise it falls back to the system default CMake generator
-- You still need a C++ toolchain, but you do not need the full Visual Studio IDE
-
-Available debug profiles:
-
-- `Debug metaphysics (MSVC)`
-- `Debug metaphysics (Ninja/Single Config)`
+## 架构与编码规范
+- 详细架构说明见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+- 代码严格遵循项目规范：成员变量 `m_xxx_`，`public` 方法采用 `PascalCase`，`private/protected` 方法采用 `camelCase`，核心层与平台渲染后端完全解耦。

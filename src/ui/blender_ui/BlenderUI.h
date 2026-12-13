@@ -182,22 +182,30 @@ public:
     void OnCommand(const BlenderCommandEvent& event);
 
 private:
-    static bool Contains(const BlenderRect& rect, float x, float y);
-    static void AddFilledRect(BlenderDrawList& drawList, const BlenderRect& rect, const BlenderColor& color);
-    static void AddStrokeRect(BlenderDrawList& drawList, const BlenderRect& rect, const BlenderColor& color,
+    static bool contains(const BlenderRect &rect, float x, float y);
+    static void addFilledRect(BlenderDrawList &drawList,
+                              const BlenderRect &rect,
+                              const BlenderColor &color);
+    static void addStrokeRect(BlenderDrawList &drawList,
+                              const BlenderRect &rect,
+                              const BlenderColor &color,
                               float thickness = 1.0f);
-    static void AddText(BlenderDrawList& drawList, float x, float y, const BlenderColor& color,
-                        const std::string& text, float fontSize = 13.0f);
+    static void addText(BlenderDrawList &drawList,
+                        float x,
+                        float y,
+                        const BlenderColor &color,
+                        const std::string &text,
+                        float fontSize = 13.0f);
 
-    void ResetDefaultPanels();
-    void ApplyWorkspaceDefaults();
+    void resetDefaultPanels();
+    void applyWorkspaceDefaults();
 
 private:
-    int m_ViewportWidth = 1280;
-    int m_ViewportHeight = 720;
-    BlenderTheme m_Theme;
-    BlenderUIState m_State;
-    BlenderLayoutSnapshot m_Layout;
+    int m_viewport_width_ = 1280;
+    int m_viewport_height_ = 720;
+    BlenderTheme m_theme_;
+    BlenderUIState m_state_;
+    BlenderLayoutSnapshot m_layout_;
 };
 
 } // namespace Metaphysics

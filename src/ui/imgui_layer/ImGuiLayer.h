@@ -1,14 +1,27 @@
 #pragma once
 
-#include "../../core/scene/Scene.h"
 #include "../../core/camera/Camera.h"
 #include "../../core/renderer/RenderAPI.h"
 #include "../../core/renderer/RenderSettings.h"
+#include "../../core/scene/Scene.h"
+#include "../../core/threading/AsyncAssetLoader.h"
+#include "../gizmo/TransformGizmo.h"
+
+#include <functional>
 #include <memory>
 #include <string>
-#include <functional>
 
-namespace Metaphysics {
+namespace Metaphysics
+{
+
+struct ViewportRect {
+    float x = 0.0f;
+    float y = 0.0f;
+    float width = 800.0f;
+    float height = 600.0f;
+    bool isHovered = false;
+    bool isFocused = false;
+};
 
 struct AppState {
     std::shared_ptr<Scene> currentScene;
@@ -17,6 +30,14 @@ struct AppState {
     std::shared_ptr<Mesh> selectedMesh;
 
     RenderSettings renderSettings;
+    RenderStats renderStats;
+    AsyncLoadStatus asyncStatus;
+    ViewportRect viewportRect;
+
+    void *viewportTextureID = nullptr;
+    bool usesOffscreenViewport = false;
+    bool hasHdriEnvironment = false;
+    int selectedLightIndex = 0;
 
     bool showDemoWindow = false;
     bool showSceneHierarchy = true;
@@ -24,51 +45,87 @@ struct AppState {
     bool showRenderSettings = true;
     bool showModelLoader = false;
 
-    int screenWidth = 800;
-    int screenHeight = 600;
+    int screenWidth = 1280;
+    int screenHeight = 720;
+
+    std::string statusNotification;
+    float statusNotificationTimer = 0.0f;
 };
 
 struct ImGuiInitInfo {
-    void* window = nullptr;
+    void *window = nullptr;
     RendererAPIType rendererAPI = RendererAPIType::OpenGL;
-    void* device = nullptr;
-    void* deviceContext = nullptr;
+    void *device = nullptr;
+    void *deviceContext = nullptr;
 };
 
-class ImGuiLayer {
+class ImGuiLayer
+{
 public:
     ImGuiLayer();
     ~ImGuiLayer();
 
-    bool Init(const ImGuiInitInfo& initInfo);
+    bool Init(const ImGuiInitInfo &initInfo);
     void Shutdown();
 
     void BeginFrame();
     void EndFrame();
 
-    void RenderUI(AppState& state);
+    void RenderUI(AppState &state);
 
-    void OnModelLoadRequest(std::function<void(const std::string&)> callback) {
-        m_OnModelLoad = callback;
+    bool IsGizmoUsing() const { return m_transform_gizmo_.IsUsing(); }
+    bool IsGizmoHovered() const { return m_transform_gizmo_.IsHovered(); }
+
+    void OnModelLoadRequest(std::function<void(const std::string &)> callback)
+    {
+        m_on_model_load_ = std::move(callback);
     }
+    void OnHdriLoadRequest(std::function<void(const std::string &)> callback)
+    {
+        m_on_hdri_load_ = std::move(callback);
+    }
+    void OnScreenshotRequest(std::function<void(const std::string &)> callback)
+    {
+        m_on_screenshot_ = std::move(callback);
+    }
+    void OnFocusSelectionRequest(std::function<void()> callback)
+    {
+        m_on_focus_selection_ = std::move(callback);
+    }
+    void OnExitRequest(std::function<void()> callback) { m_on_exit_ = std::move(callback); }
 
 private:
-    void ApplyBlenderStyle();
-    void BuildBlenderDockLayout();
+    void applyBlenderStyle();
+    void loadCrispFonts();
 
-    void RenderTopMenuBar(AppState& state);
-    void RenderSceneHierarchy(AppState& state);
-    void RenderProperties(AppState& state);
-    void RenderRenderSettings(AppState& state);
-    void RenderModelLoader(AppState& state);
-    void RenderStatusBar(AppState& state);
+    void renderTopMenuBar(AppState &state);
+    void renderOutlinerPanel(AppState &state, float x, float y, float width, float height);
+    void renderViewportPanel(AppState &state, float x, float y, float width, float height);
+    void renderInspectorPanel(AppState &state, float x, float y, float width, float height);
+    void renderStatusBar(AppState &state, float y, float width, float height);
+    void renderModelLoaderModal(AppState &state);
+
+    void renderObjectTab(AppState &state);
+    void renderMaterialTab(AppState &state);
+    void renderLightingTab(AppState &state);
+    void renderRenderSettingsTab(AppState &state);
 
 private:
-    std::function<void(const std::string&)> m_OnModelLoad;
-    char m_ModelPathBuffer[512];
+    std::function<void(const std::string &)> m_on_model_load_;
+    std::function<void(const std::string &)> m_on_hdri_load_;
+    std::function<void(const std::string &)> m_on_screenshot_;
+    std::function<void()> m_on_focus_selection_;
+    std::function<void()> m_on_exit_;
 
-    RendererAPIType m_RendererAPI = RendererAPIType::OpenGL;
-    bool m_DockLayoutBuilt = false;
+    TransformGizmo m_transform_gizmo_;
+
+    char m_model_path_buffer_[512] = {};
+    char m_outliner_filter_[128] = {};
+    float m_left_panel_width_ = 240.0f;
+    float m_right_panel_width_ = 320.0f;
+    int m_active_inspector_tab_ = 0;
+
+    RendererAPIType m_renderer_api_ = RendererAPIType::OpenGL;
 };
 
 } // namespace Metaphysics

@@ -30,6 +30,14 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/camera/Camera.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/material/Material.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/material/Material.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/texture/Texture.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/texture/Texture.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/math/RayPicker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/math/RayPicker.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/threading/ThreadPool.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/threading/ThreadPool.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/threading/AsyncAssetLoader.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/threading/AsyncAssetLoader.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/model/Model.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/model/Model.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/scene/Scene.cpp
@@ -40,6 +48,7 @@ set(CORE_SOURCES
 set(OPENGL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/opengl/Shader.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/opengl/Shader.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/opengl/OpenGLShaders.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/opengl/OpenGLRenderer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/opengl/OpenGLRenderer.h
 )
@@ -53,6 +62,8 @@ set(DIRECTX_SOURCES
 set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/imgui_layer/ImGuiLayer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/imgui_layer/ImGuiLayer.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/gizmo/TransformGizmo.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/gizmo/TransformGizmo.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/blender_ui/BlenderUI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/blender_ui/BlenderUI.h
 )
@@ -88,6 +99,7 @@ endif()
 
 if(MSVC)
     target_compile_options(${PROJECT_NAME} PRIVATE /utf-8 /FS)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
 target_include_directories(${PROJECT_NAME} PRIVATE 

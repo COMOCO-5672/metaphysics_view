@@ -1,20 +1,28 @@
 #include "Application.h"
+
 #include "../core/model/Model.h"
 #include "imgui.h"
+
 #include <algorithm>
-#include <cstdlib>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 
-namespace Metaphysics {
-namespace {
+namespace Metaphysics
+{
 
-std::string ResolveProjectPath(const std::string& inputPath)
+namespace
+{
+
+std::string resolveProjectPath(const std::string &inputPath)
 {
     namespace fs = std::filesystem;
+
+    if (inputPath.empty()) {
+        return inputPath;
+    }
 
     const fs::path requested(inputPath);
     if (requested.is_absolute() && fs::exists(requested)) {
@@ -29,7 +37,8 @@ std::string ResolveProjectPath(const std::string& inputPath)
         }
 
         const fs::path modelsRoot = cursor / "models";
-        if (fs::exists(modelsRoot) && fs::exists(modelsRoot / requested.filename()) && requested.parent_path().empty()) {
+        if (fs::exists(modelsRoot) && fs::exists(modelsRoot / requested.filename()) &&
+            requested.parent_path().empty()) {
             return (modelsRoot / requested.filename()).lexically_normal().string();
         }
 
@@ -42,155 +51,195 @@ std::string ResolveProjectPath(const std::string& inputPath)
     return inputPath;
 }
 
+std::string toLowerCopy(std::string s)
+{
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
 } // namespace
 
-Application* Application::s_Instance = nullptr;
+Application *Application::s_instance_ = nullptr;
 
 Application::Application()
 {
-    s_Instance = this;
+    s_instance_ = this;
 }
 
 Application::~Application()
 {
     Shutdown();
+    if (s_instance_ == this) {
+        s_instance_ = nullptr;
+    }
 }
 
-bool Application::Init()
+bool Application::Init(const ApplicationOptions &options)
 {
-    bool useLegacyImGui = true;
+    m_options_ = options;
+
+    bool useImGui = true;
 #ifdef TARGET_WINDOWS
-    if (const char* uiBackend = std::getenv("METAPHYSICS_UI")) {
-        std::string uiValue(uiBackend);
-        for (char& c : uiValue) c = static_cast<char>(::tolower(c));
+    if (const char *uiBackend = std::getenv("METAPHYSICS_UI")) {
+        const std::string uiValue = toLowerCopy(uiBackend);
         if (uiValue == "blender") {
-            useLegacyImGui = false;
-        } else if (uiValue == "imgui" || uiValue == "legacy") {
-            useLegacyImGui = true;
+            useImGui = false;
         }
     }
-#endif
 
-#ifdef TARGET_WINDOWS
-    m_ActiveAPI = RendererAPIType::OpenGL;
-    if (const char* backend = std::getenv("METAPHYSICS_RENDERER")) {
-        std::string value(backend);
-        for (char& c : value) c = static_cast<char>(::tolower(c));
+    m_active_api_ = RendererAPIType::OpenGL;
+    if (const char *backend = std::getenv("METAPHYSICS_RENDERER")) {
+        const std::string value = toLowerCopy(backend);
         if (value == "dx11" || value == "directx" || value == "directx11") {
-            m_ActiveAPI = RendererAPIType::DirectX11;
-        } else if (value == "gl" || value == "opengl") {
-            m_ActiveAPI = RendererAPIType::OpenGL;
+            m_active_api_ = RendererAPIType::DirectX11;
+        }
+        else if (value == "gl" || value == "opengl") {
+            m_active_api_ = RendererAPIType::OpenGL;
         }
     }
 #endif
 
-    RenderAPI::SetAPI(m_ActiveAPI);
+    RenderAPI::SetAPI(m_active_api_);
 
     if (!glfwInit()) {
         std::cerr << "Failed to initialize GLFW" << std::endl;
         return false;
     }
 
-    if (m_ActiveAPI == RendererAPIType::OpenGL) {
+    if (m_active_api_ == RendererAPIType::OpenGL) {
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    } else {
+    }
+    else {
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     }
 
-    m_Window = glfwCreateWindow(1280, 720, "Metaphysics 3D Renderer", nullptr, nullptr);
-    if (!m_Window) {
+    m_window_ = glfwCreateWindow(m_options_.windowWidth, m_options_.windowHeight,
+                                 "Metaphysics 3D Studio — PBR Model Renderer", nullptr, nullptr);
+    if (!m_window_) {
         std::cerr << "Failed to create GLFW window" << std::endl;
         glfwTerminate();
         return false;
     }
 
-    if (m_ActiveAPI == RendererAPIType::OpenGL) {
-        glfwMakeContextCurrent(m_Window);
+    if (m_active_api_ == RendererAPIType::OpenGL) {
+        glfwMakeContextCurrent(m_window_);
         glfwSwapInterval(1);
 
+        glewExperimental = GL_TRUE;
         if (glewInit() != GLEW_OK) {
             std::cerr << "Failed to initialize GLEW" << std::endl;
             return false;
         }
 
-        m_Renderer = std::make_unique<OpenGLRenderer>();
+        m_renderer_ = std::make_unique<OpenGLRenderer>();
     }
 #ifdef TARGET_WINDOWS
-    else if (m_ActiveAPI == RendererAPIType::DirectX11) {
-        m_Renderer = std::make_unique<DirectX11Renderer>();
+    else if (m_active_api_ == RendererAPIType::DirectX11) {
+        m_renderer_ = std::make_unique<DirectX11Renderer>();
     }
 #endif
 
-    glfwSetFramebufferSizeCallback(m_Window, FramebufferSizeCallback);
-    glfwSetMouseButtonCallback(m_Window, MouseButtonCallback);
-    glfwSetCursorPosCallback(m_Window, CursorPosCallback);
-    glfwSetScrollCallback(m_Window, ScrollCallback);
-    glfwSetKeyCallback(m_Window, KeyCallback);
+    glfwSetFramebufferSizeCallback(m_window_, framebufferSizeCallback);
+    glfwSetMouseButtonCallback(m_window_, mouseButtonCallback);
+    glfwSetCursorPosCallback(m_window_, cursorPosCallback);
+    glfwSetScrollCallback(m_window_, scrollCallback);
+    glfwSetKeyCallback(m_window_, keyCallback);
+    glfwSetDropCallback(m_window_, dropCallback);
 
-    if (!m_Renderer || !m_Renderer->Init(m_Window)) {
+    if (!m_renderer_ || !m_renderer_->Init(m_window_)) {
         std::cerr << "Failed to initialize renderer" << std::endl;
         return false;
     }
 
-    if (useLegacyImGui) {
-        m_ImGuiLayer = std::make_unique<ImGuiLayer>();
-        const auto uiCtx = m_Renderer->GetUIContext();
-        ImGuiInitInfo initInfo{};
-        initInfo.window = m_Window;
-        initInfo.rendererAPI = m_ActiveAPI;
+    m_asset_loader_ = std::make_unique<AsyncAssetLoader>();
+
+    if (useImGui) {
+        m_imgui_layer_ = std::make_unique<ImGuiLayer>();
+        const auto uiCtx = m_renderer_->GetUIContext();
+        ImGuiInitInfo initInfo {};
+        initInfo.window = m_window_;
+        initInfo.rendererAPI = m_active_api_;
         initInfo.device = uiCtx.device;
         initInfo.deviceContext = uiCtx.deviceContext;
 
-        if (!m_ImGuiLayer->Init(initInfo)) {
+        if (!m_imgui_layer_->Init(initInfo)) {
             std::cerr << "Failed to initialize ImGui layer" << std::endl;
             return false;
         }
 
-        m_ImGuiLayer->OnModelLoadRequest([this](const std::string& path) { LoadModel(path); });
-    } else {
-        m_BlenderUI = std::make_unique<BlenderUI>();
+        m_imgui_layer_->OnModelLoadRequest([this](const std::string &path) { loadModelAsync(path, false); });
+        m_imgui_layer_->OnHdriLoadRequest([this](const std::string &path) { loadHdriAsync(path); });
+        m_imgui_layer_->OnScreenshotRequest([this](const std::string &path) { saveScreenshot(path); });
+        m_imgui_layer_->OnFocusSelectionRequest([this]() { focusCameraOnSelection(); });
+        m_imgui_layer_->OnExitRequest([this]()
+                                      {
+                                          if (m_window_) glfwSetWindowShouldClose(m_window_, GLFW_TRUE);
+                                      });
+    }
+    else {
+        m_blender_ui_ = std::make_unique<BlenderUI>();
     }
 
-    m_AppState.currentScene = std::make_shared<Scene>("Main Scene");
-    m_AppState.camera = std::make_shared<Camera>(
-        glm::vec3(5.0f, 5.0f, 5.0f),
-        glm::vec3(0.0f, 1.0f, 0.0f),
-        -135.0f, -30.0f);
+    m_app_state_.currentScene = std::make_shared<Scene>("Main Studio Scene");
+    m_app_state_.camera =
+        std::make_shared<Camera>(glm::vec3(3.5f, 2.2f, 4.5f), glm::vec3(0.0f, 1.0f, 0.0f), -125.0f, -18.0f);
+    m_app_state_.usesOffscreenViewport = m_renderer_->UsesOffscreenViewport();
 
     int width = 0;
     int height = 0;
-    glfwGetFramebufferSize(m_Window, &width, &height);
-    m_AppState.screenWidth = width;
-    m_AppState.screenHeight = height;
-    m_Renderer->SetViewport(0, 0, width, height);
-    if (m_BlenderUI) {
-        m_BlenderUI->SetViewportSize(width, height);
+    glfwGetFramebufferSize(m_window_, &width, &height);
+    m_app_state_.screenWidth = width;
+    m_app_state_.screenHeight = height;
+    m_renderer_->SetViewport(0, 0, static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+    if (m_blender_ui_) {
+        m_blender_ui_->SetViewportSize(width, height);
     }
 
-    LoadStartupModel();
+    loadStartupAssets();
 
-    std::cout << "Application initialized with renderer: "
-              << (m_ActiveAPI == RendererAPIType::DirectX11 ? "DirectX11" : "OpenGL")
+    std::cout << "Metaphysics 3D Studio initialized ("
+              << (m_active_api_ == RendererAPIType::DirectX11 ? "DirectX11" : "OpenGL 3.3") << ")"
               << std::endl;
-    std::cout << "UI backend: " << (m_BlenderUI ? "BlenderUI" : "ImGui") << std::endl;
-
     return true;
 }
 
 void Application::Run()
 {
-    m_LastFrameTime = static_cast<float>(glfwGetTime());
+    m_last_frame_time_ = static_cast<float>(glfwGetTime());
 
-    while (!glfwWindowShouldClose(m_Window)) {
-        float currentFrame = static_cast<float>(glfwGetTime());
-        m_DeltaTime = currentFrame - m_LastFrameTime;
-        m_LastFrameTime = currentFrame;
+    while (!glfwWindowShouldClose(m_window_)) {
+        const float currentFrame = static_cast<float>(glfwGetTime());
+        m_delta_time_ = std::clamp(currentFrame - m_last_frame_time_, 0.0001f, 0.1f);
+        m_last_frame_time_ = currentFrame;
 
-        ProcessInput();
-        Update(m_DeltaTime);
-        Render();
+        const float instantFps = 1.0f / m_delta_time_;
+        m_smoothed_fps_ = m_smoothed_fps_ * 0.9f + instantFps * 0.1f;
+
+        processInput();
+        update(m_delta_time_);
+        render();
+
+        ++m_rendered_frames_;
+        if (!m_app_state_.asyncStatus.isBusy) {
+            ++m_frames_since_load_;
+        }
+        else {
+            m_frames_since_load_ = 0;
+        }
+
+        if (!m_options_.screenshotPath.empty() && !m_screenshot_captured_ &&
+            !m_app_state_.asyncStatus.isBusy && m_frames_since_load_ >= 4) {
+            saveScreenshot(m_options_.screenshotPath);
+            m_screenshot_captured_ = true;
+        }
+
+        if (m_options_.maxFrames > 0 && !m_app_state_.asyncStatus.isBusy &&
+            m_frames_since_load_ >= 6 && m_rendered_frames_ >= m_options_.maxFrames) {
+            break;
+        }
 
         glfwPollEvents();
     }
@@ -198,292 +247,537 @@ void Application::Run()
 
 void Application::Shutdown()
 {
-    if (m_ImGuiLayer) {
-        m_ImGuiLayer->Shutdown();
-        m_ImGuiLayer.reset();
+    if (m_asset_loader_) {
+        m_asset_loader_->Shutdown();
+        m_asset_loader_.reset();
     }
 
-    if (m_Renderer) {
-        m_Renderer->Shutdown();
-        m_Renderer.reset();
+    if (m_imgui_layer_) {
+        m_imgui_layer_->Shutdown();
+        m_imgui_layer_.reset();
     }
 
-    if (m_Window) {
-        glfwDestroyWindow(m_Window);
-        m_Window = nullptr;
+    if (m_renderer_) {
+        m_renderer_->Shutdown();
+        m_renderer_.reset();
+    }
+
+    if (m_window_) {
+        glfwDestroyWindow(m_window_);
+        m_window_ = nullptr;
     }
 
     glfwTerminate();
 }
 
-void Application::ProcessInput()
+void Application::processInput()
 {
-    if (glfwGetKey(m_Window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
-        glfwSetWindowShouldClose(m_Window, true);
+    if (!m_window_ || !m_app_state_.camera) {
+        return;
     }
 
-    if (glfwGetKey(m_Window, GLFW_KEY_W) == GLFW_PRESS) {
-        m_AppState.camera->ProcessKeyboard(CameraMovement::FORWARD, m_DeltaTime);
+    if (m_imgui_layer_ && ImGui::GetIO().WantTextInput) {
+        return;
     }
-    if (glfwGetKey(m_Window, GLFW_KEY_S) == GLFW_PRESS) {
-        m_AppState.camera->ProcessKeyboard(CameraMovement::BACKWARD, m_DeltaTime);
+
+    const bool canMove = (m_drag_mode_ == CameraDragMode::FlyLook) ||
+                         m_app_state_.viewportRect.isHovered || !m_imgui_layer_;
+    if (!canMove) {
+        return;
     }
-    if (glfwGetKey(m_Window, GLFW_KEY_A) == GLFW_PRESS) {
-        m_AppState.camera->ProcessKeyboard(CameraMovement::LEFT, m_DeltaTime);
+
+    const bool boost = (glfwGetKey(m_window_, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) ||
+                       (glfwGetKey(m_window_, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS);
+
+    if (glfwGetKey(m_window_, GLFW_KEY_W) == GLFW_PRESS) {
+        m_app_state_.camera->ProcessKeyboard(CameraMovement::FORWARD, m_delta_time_, boost);
     }
-    if (glfwGetKey(m_Window, GLFW_KEY_D) == GLFW_PRESS) {
-        m_AppState.camera->ProcessKeyboard(CameraMovement::RIGHT, m_DeltaTime);
+    if (glfwGetKey(m_window_, GLFW_KEY_S) == GLFW_PRESS) {
+        m_app_state_.camera->ProcessKeyboard(CameraMovement::BACKWARD, m_delta_time_, boost);
     }
-    if (glfwGetKey(m_Window, GLFW_KEY_Q) == GLFW_PRESS) {
-        m_AppState.camera->ProcessKeyboard(CameraMovement::DOWN, m_DeltaTime);
+    if (glfwGetKey(m_window_, GLFW_KEY_A) == GLFW_PRESS) {
+        m_app_state_.camera->ProcessKeyboard(CameraMovement::LEFT, m_delta_time_, boost);
     }
-    if (glfwGetKey(m_Window, GLFW_KEY_E) == GLFW_PRESS) {
-        m_AppState.camera->ProcessKeyboard(CameraMovement::UP, m_DeltaTime);
+    if (glfwGetKey(m_window_, GLFW_KEY_D) == GLFW_PRESS) {
+        m_app_state_.camera->ProcessKeyboard(CameraMovement::RIGHT, m_delta_time_, boost);
+    }
+    if (glfwGetKey(m_window_, GLFW_KEY_Q) == GLFW_PRESS) {
+        m_app_state_.camera->ProcessKeyboard(CameraMovement::DOWN, m_delta_time_, boost);
+    }
+    if (glfwGetKey(m_window_, GLFW_KEY_E) == GLFW_PRESS) {
+        m_app_state_.camera->ProcessKeyboard(CameraMovement::UP, m_delta_time_, boost);
     }
 }
 
-void Application::Update(float /*deltaTime*/) {}
-
-void Application::Render()
+void Application::update(float deltaTime)
 {
-    m_Renderer->BeginFrame(m_AppState.renderSettings.clearColor);
-    m_Renderer->RenderScene(m_AppState.currentScene, m_AppState.camera, m_AppState.renderSettings);
+    pollAsyncAssetResults();
 
-    if (m_BlenderUI) {
-        const BlenderUIModel uiModel = m_BlenderUI->BuildModel(
-            m_AppState.currentScene, m_AppState.selectedEntity, m_AppState.renderSettings);
+    if (m_asset_loader_) {
+        m_app_state_.asyncStatus = m_asset_loader_->GetStatus();
+    }
+
+    if (m_app_state_.statusNotificationTimer > 0.0f) {
+        m_app_state_.statusNotificationTimer =
+            std::max(0.0f, m_app_state_.statusNotificationTimer - deltaTime);
+    }
+
+    // Resize offscreen render target to match the ImGui viewport size
+    if (m_renderer_ && m_renderer_->UsesOffscreenViewport() && m_imgui_layer_) {
+        const uint32_t vpW = static_cast<uint32_t>(std::max(m_app_state_.viewportRect.width, 64.0f));
+        const uint32_t vpH = static_cast<uint32_t>(std::max(m_app_state_.viewportRect.height, 64.0f));
+        m_renderer_->ResizeViewport(vpW, vpH);
+    }
+}
+
+void Application::render()
+{
+    m_renderer_->BeginFrame(m_app_state_.renderSettings.clearColor);
+    m_renderer_->RenderScene(m_app_state_.currentScene, m_app_state_.camera,
+                             m_app_state_.renderSettings);
+
+    m_app_state_.renderStats = m_renderer_->GetRenderStats();
+    m_app_state_.renderStats.fps = m_smoothed_fps_;
+    m_app_state_.renderStats.frameTimeMs = m_delta_time_ * 1000.0f;
+    m_app_state_.viewportTextureID = m_renderer_->GetViewportTextureID();
+    m_app_state_.hasHdriEnvironment = m_renderer_->HasEnvironmentMap();
+
+    if (m_blender_ui_) {
+        const BlenderUIModel uiModel = m_blender_ui_->BuildModel(
+            m_app_state_.currentScene, m_app_state_.selectedEntity, m_app_state_.renderSettings);
         BlenderDrawList drawList;
-        m_BlenderUI->BuildDrawList(uiModel, drawList);
-        m_Renderer->RenderBlenderUI(drawList);
-        m_AppState.renderSettings.showGrid = m_BlenderUI->GetState().viewport.showGrid;
-        m_AppState.renderSettings.renderMode =
-            m_BlenderUI->GetState().viewport.wireframeShading ? RenderMode::Wireframe : RenderMode::Solid;
-    } else if (m_ImGuiLayer) {
-        m_ImGuiLayer->BeginFrame();
-        m_ImGuiLayer->RenderUI(m_AppState);
-        m_ImGuiLayer->EndFrame();
+        m_blender_ui_->BuildDrawList(uiModel, drawList);
+        m_renderer_->RenderBlenderUI(drawList);
+    }
+    else if (m_imgui_layer_) {
+        m_imgui_layer_->BeginFrame();
+        m_imgui_layer_->RenderUI(m_app_state_);
+        m_imgui_layer_->EndFrame();
     }
 
-    m_Renderer->EndFrame();
+    m_renderer_->EndFrame();
 
-    if (m_ActiveAPI == RendererAPIType::OpenGL) {
-        glfwSwapBuffers(m_Window);
+    if (m_active_api_ == RendererAPIType::OpenGL) {
+        glfwSwapBuffers(m_window_);
     }
 }
 
-void Application::LoadModel(const std::string& path)
+void Application::loadModelAsync(const std::string &path, bool replaceScene)
 {
-    const std::string resolvedPath = ResolveProjectPath(path);
-    std::cout << "Loading model: " << resolvedPath << std::endl;
+    const std::string resolved = resolveProjectPath(path);
+    if (resolved.empty() || !std::filesystem::exists(resolved)) {
+        pushNotification("Model not found: " + path);
+        std::cerr << "Model not found: " << resolved << std::endl;
+        return;
+    }
 
-    auto model = std::make_shared<Model>();
-    if (model->LoadFromFile(resolvedPath)) {
-        std::string entityName = model->GetName();
-        auto entity = m_AppState.currentScene->CreateEntity(entityName, model);
-        entity->SetPosition(ComputeSpawnPosition());
+    if (m_asset_loader_) {
+        m_asset_loader_->RequestModelLoad(resolved, replaceScene);
+    }
+}
 
-        std::cout << "Model loaded successfully: " << entityName << std::endl;
-        std::cout << "  Meshes: " << model->GetMeshes().size() << std::endl;
+void Application::loadHdriAsync(const std::string &path)
+{
+    const std::string resolved = resolveProjectPath(path);
+    if (resolved.empty() || !std::filesystem::exists(resolved)) {
+        pushNotification("HDRI not found: " + path);
+        return;
+    }
 
-        if (m_AppState.selectedEntity) {
-            m_AppState.selectedEntity->SetSelected(false);
+    if (m_asset_loader_) {
+        m_asset_loader_->RequestHdriLoad(resolved);
+    }
+}
+
+void Application::pollAsyncAssetResults()
+{
+    if (!m_asset_loader_) {
+        return;
+    }
+
+    auto results = m_asset_loader_->PollCompleted();
+    for (auto &res : results) {
+        m_frames_since_load_ = 0;
+        if (res.kind == AsyncAssetKind::Model) {
+            if (res.success && res.model) {
+                applyLoadedModel(res.model, res.replaceScene);
+                pushNotification("Loaded model: " + res.model->GetName() + " (" +
+                                 std::to_string(res.model->GetMeshes().size()) + " meshes)");
+            }
+            else {
+                pushNotification(res.errorMessage);
+            }
         }
-        m_AppState.selectedEntity = entity;
-        entity->SetSelected(true);
-        FocusCameraOnSelection();
-    } else {
-        std::cerr << "Failed to load model: " << resolvedPath << std::endl;
+        else if (res.kind == AsyncAssetKind::HdriEnvironment) {
+            if (res.success && res.hdrTexture && m_renderer_) {
+                m_renderer_->SetEnvironmentMap(res.hdrTexture);
+                m_app_state_.renderSettings.environment.hdriPath = res.sourcePath;
+                m_app_state_.renderSettings.environment.skyboxMode = SkyboxMode::HdriEnvironment;
+                pushNotification("Loaded HDRI environment");
+            }
+            else {
+                pushNotification(res.errorMessage);
+            }
+        }
     }
 }
 
-void Application::FocusCameraOnSelection()
+void Application::applyLoadedModel(const std::shared_ptr<Model> &model, bool replaceScene)
 {
-    if (!m_AppState.camera || !m_AppState.selectedEntity) {
+    if (!model || !m_app_state_.currentScene) {
         return;
     }
 
-    auto model = m_AppState.selectedEntity->GetModel();
-    if (!model) {
+    if (replaceScene) {
+        m_app_state_.currentScene->Clear();
+        m_app_state_.selectedEntity = nullptr;
+        m_app_state_.selectedMesh = nullptr;
+    }
+
+    const glm::vec3 spawnPos = computeSpawnPosition();
+    auto entity = m_app_state_.currentScene->CreateEntity(model->GetName(), model);
+    entity->SetPosition(spawnPos);
+
+    if (m_app_state_.selectedEntity) {
+        m_app_state_.selectedEntity->SetSelected(false);
+    }
+    m_app_state_.selectedEntity = entity;
+    entity->SetSelected(true);
+    m_app_state_.selectedMesh =
+        model->GetMeshes().empty() ? nullptr : model->GetMeshes()[0];
+
+    // If the model contains an embedded HeroCamera (like cyberpunk_vending_tifa.glb), frame with it
+    if (!model->GetEmbeddedCameras().empty() && m_app_state_.camera) {
+        const auto &cam = model->GetEmbeddedCameras()[0];
+        const glm::mat4 entityMat = entity->GetTransform();
+        m_app_state_.camera->SetPosition(glm::vec3(entityMat * glm::vec4(cam.position, 1.0f)));
+        m_app_state_.camera->LookAt(glm::vec3(entityMat * glm::vec4(cam.target, 1.0f)));
+        m_app_state_.camera->SetZoom(cam.fovDeg);
+        // Disable wireframe overlay on hero multi-mesh scenes so PBR shaders shine cleanly
+        if (model->GetMeshes().size() > 8) {
+            m_app_state_.renderSettings.showSelectionOutline = false;
+        }
+    }
+    else {
+        focusCameraOnSelection();
+    }
+}
+
+void Application::focusCameraOnSelection()
+{
+    if (!m_app_state_.camera) {
         return;
     }
 
-    glm::vec3 boundsMin(0.0f);
-    glm::vec3 boundsMax(0.0f);
-    model->ComputeAABB(boundsMin, boundsMax);
+    glm::vec3 mn(-1.0f);
+    glm::vec3 mx(1.0f);
+    if (m_app_state_.selectedEntity) {
+        m_app_state_.selectedEntity->ComputeWorldAABB(mn, mx);
+    }
+    else if (m_app_state_.currentScene &&
+             !m_app_state_.currentScene->ComputeSceneWorldAABB(mn, mx)) {
+        return;
+    }
 
-    const glm::vec3 centerLocal = (boundsMin + boundsMax) * 0.5f;
-    const glm::vec3 size = boundsMax - boundsMin;
-    const float radius = std::max(std::max(size.x, size.y), size.z) * 0.5f;
-    const float safeRadius = std::max(radius, 0.5f);
-
-    glm::vec3 centerWorld = glm::vec3(m_AppState.selectedEntity->GetTransform() * glm::vec4(centerLocal, 1.0f));
-    glm::vec3 direction = glm::normalize(glm::vec3(1.0f, 0.75f, 1.0f));
-    glm::vec3 cameraPos = centerWorld + direction * (safeRadius * 3.0f + 2.0f);
-
-    m_AppState.camera->SetPosition(cameraPos);
-    m_AppState.camera->LookAt(centerWorld);
-    m_AppState.camera->SetNearFar(0.01f, std::max(100.0f, safeRadius * 20.0f));
-    m_AppState.camera->SetZoom(45.0f);
+    m_app_state_.camera->FocusOnBounds(mn, mx);
 }
 
-void Application::LoadStartupModel()
+void Application::loadStartupAssets()
 {
-    static const char* kStartupModel = "models/cube.obj";
-    std::ifstream file(ResolveProjectPath(kStartupModel));
-    if (file.good()) {
-        LoadModel(kStartupModel);
-    } else {
-        m_AppState.showModelLoader = true;
+    // Apply lighting preset if requested via CLI
+    if (!m_options_.lightingPreset.empty()) {
+        const std::string p = toLowerCopy(m_options_.lightingPreset);
+        if (p == "cyberpunk") {
+            m_app_state_.renderSettings.ApplyLightingPreset(LightingPreset::CyberpunkNeon);
+        }
+        else if (p == "daylight") {
+            m_app_state_.renderSettings.ApplyLightingPreset(LightingPreset::DaylightOutdoor);
+        }
+        else if (p == "rim") {
+            m_app_state_.renderSettings.ApplyLightingPreset(LightingPreset::DramaticRim);
+        }
+        else {
+            m_app_state_.renderSettings.ApplyLightingPreset(LightingPreset::StudioThreePoint);
+        }
+    }
+
+    // Explicit CLI paths take priority
+    if (!m_options_.initialHdriPath.empty()) {
+        loadHdriAsync(m_options_.initialHdriPath);
+    }
+    if (!m_options_.initialModelPath.empty()) {
+        loadModelAsync(m_options_.initialModelPath, true);
+        return;
+    }
+
+    // Auto-detect exported cyberpunk_vending_tifa showcase model + HDRI if present
+    const std::string showcaseGlb =
+        resolveProjectPath("models/cyberpunk_vending_tifa/cyberpunk_vending_tifa.glb");
+    const std::string showcaseHdri =
+        resolveProjectPath("models/cyberpunk_vending_tifa/cobblestone_street_night_1k.hdr");
+
+    if (std::filesystem::exists(showcaseGlb)) {
+        m_app_state_.renderSettings.ApplyLightingPreset(LightingPreset::CyberpunkNeon);
+        if (std::filesystem::exists(showcaseHdri)) {
+            loadHdriAsync(showcaseHdri);
+        }
+        loadModelAsync(showcaseGlb, true);
+        return;
+    }
+
+    const std::string defaultCube = resolveProjectPath("models/cube.obj");
+    if (std::filesystem::exists(defaultCube)) {
+        loadModelAsync(defaultCube, true);
+    }
+    else {
+        applyLoadedModel(Model::CreateSphere(0.85f), true);
     }
 }
 
-glm::vec3 Application::ComputeSpawnPosition() const
+void Application::saveScreenshot(const std::string &path)
 {
-    if (!m_AppState.currentScene || m_AppState.currentScene->GetEntities().empty()) {
+    if (!m_renderer_) {
+        return;
+    }
+    if (m_renderer_->CaptureViewportToPng(path)) {
+        pushNotification("Saved render: " + std::filesystem::path(path).filename().string());
+        std::cout << "Saved viewport render to: " << path << std::endl;
+    }
+    else {
+        pushNotification("Failed to save render: " + path);
+    }
+}
+
+void Application::pushNotification(const std::string &message, float durationSec)
+{
+    m_app_state_.statusNotification = message;
+    m_app_state_.statusNotificationTimer = durationSec;
+}
+
+glm::vec3 Application::computeSpawnPosition() const
+{
+    if (!m_app_state_.currentScene || m_app_state_.currentScene->GetEntities().empty()) {
         return glm::vec3(0.0f);
     }
-
-    const std::size_t index = m_AppState.currentScene->GetEntities().size();
-    const float spacing = 2.5f;
-    const int column = static_cast<int>(index % 4);
-    const int row = static_cast<int>(index / 4);
-    return glm::vec3(static_cast<float>(column) * spacing, 0.0f, static_cast<float>(row) * spacing);
+    const size_t idx = m_app_state_.currentScene->GetEntities().size();
+    return glm::vec3(static_cast<float>(idx % 4) * 2.5f, 0.0f,
+                     static_cast<float>(idx / 4) * 2.5f);
 }
 
-void Application::FramebufferSizeCallback(GLFWwindow* /*window*/, int width, int height)
+bool Application::isPointInsideViewport(double x, double y) const
 {
-    if (s_Instance && s_Instance->m_Renderer) {
-        s_Instance->m_Renderer->SetViewport(0, 0, width, height);
-        s_Instance->m_AppState.screenWidth = width;
-        s_Instance->m_AppState.screenHeight = height;
-        if (s_Instance->m_BlenderUI) {
-            s_Instance->m_BlenderUI->SetViewportSize(width, height);
+    if (!m_imgui_layer_) {
+        return true;
+    }
+    const auto &vp = m_app_state_.viewportRect;
+    return x >= vp.x && x <= (vp.x + vp.width) && y >= vp.y && y <= (vp.y + vp.height);
+}
+
+void Application::framebufferSizeCallback(GLFWwindow * /*window*/, int width, int height)
+{
+    if (s_instance_ && s_instance_->m_renderer_ && width > 0 && height > 0) {
+        s_instance_->m_renderer_->SetViewport(0, 0, static_cast<uint32_t>(width),
+                                              static_cast<uint32_t>(height));
+        s_instance_->m_app_state_.screenWidth = width;
+        s_instance_->m_app_state_.screenHeight = height;
+        if (s_instance_->m_blender_ui_) {
+            s_instance_->m_blender_ui_->SetViewportSize(width, height);
         }
     }
 }
 
-void Application::MouseButtonCallback(GLFWwindow* window, int button, int action, int /*mods*/)
+void Application::mouseButtonCallback(GLFWwindow *window, int button, int action, int mods)
 {
-    if (!s_Instance) return;
-
-    if (button == GLFW_MOUSE_BUTTON_LEFT) {
-        if (action == GLFW_PRESS) {
-            s_Instance->m_MousePressed = true;
-            s_Instance->m_FirstMouse = true;
-            glfwGetCursorPos(window, &s_Instance->m_LastMouseX, &s_Instance->m_LastMouseY);
-        } else if (action == GLFW_RELEASE) {
-            double currentX = 0.0;
-            double currentY = 0.0;
-            glfwGetCursorPos(window, &currentX, &currentY);
-
-            if (s_Instance->m_BlenderUI) {
-                BlenderInputState input{};
-                input.mouseX = static_cast<float>(currentX);
-                input.mouseY = static_cast<float>(currentY);
-                input.leftReleased = true;
-                BlenderHitResult hit = s_Instance->m_BlenderUI->HitTest(input);
-                if (hit.hit && hit.command != BlenderCommand::None) {
-                    if (hit.command == BlenderCommand::OpenModel) {
-                        s_Instance->LoadModel("models/cube.obj");
-                    } else {
-                        s_Instance->m_BlenderUI->OnCommand({hit.command});
-                    }
-                    s_Instance->m_MousePressed = false;
-                    return;
-                }
-
-                if (hit.hit && hit.region != BlenderRegion::Viewport) {
-                    s_Instance->m_MousePressed = false;
-                    return;
-                }
-            } else if (s_Instance->m_ImGuiLayer) {
-                ImGuiIO& io = ImGui::GetIO();
-                if (io.WantCaptureMouse) return;
-            }
-
-            const double deltaX = currentX - s_Instance->m_LastMouseX;
-            const double deltaY = currentY - s_Instance->m_LastMouseY;
-
-            if (std::abs(deltaX) < 5.0 && std::abs(deltaY) < 5.0) {
-                auto pickedEntity = s_Instance->m_Renderer->PickEntity(
-                    s_Instance->m_AppState.currentScene,
-                    s_Instance->m_AppState.camera,
-                    static_cast<int>(currentX),
-                    static_cast<int>(currentY),
-                    s_Instance->m_AppState.screenWidth,
-                    s_Instance->m_AppState.screenHeight);
-
-                if (s_Instance->m_AppState.selectedEntity) {
-                    s_Instance->m_AppState.selectedEntity->SetSelected(false);
-                }
-
-                if (pickedEntity) {
-                    s_Instance->m_AppState.selectedEntity = pickedEntity;
-                    pickedEntity->SetSelected(true);
-                    std::cout << "Picked entity: " << pickedEntity->GetName() << std::endl;
-                } else {
-                    s_Instance->m_AppState.selectedEntity = nullptr;
-                    std::cout << "No entity picked" << std::endl;
-                }
-            }
-
-            s_Instance->m_MousePressed = false;
-        }
-    }
-}
-
-void Application::CursorPosCallback(GLFWwindow* /*window*/, double xpos, double ypos)
-{
-    if (!s_Instance || !s_Instance->m_MousePressed) return;
-
-    if (!s_Instance->m_BlenderUI && s_Instance->m_ImGuiLayer) {
-        ImGuiIO& io = ImGui::GetIO();
-        if (io.WantCaptureMouse) return;
-    }
-
-    if (s_Instance->m_FirstMouse) {
-        s_Instance->m_LastMouseX = xpos;
-        s_Instance->m_LastMouseY = ypos;
-        s_Instance->m_FirstMouse = false;
+    if (!s_instance_) {
         return;
     }
 
-    const float xoffset = static_cast<float>(xpos - s_Instance->m_LastMouseX);
-    const float yoffset = static_cast<float>(s_Instance->m_LastMouseY - ypos);
+    double curX = 0.0;
+    double curY = 0.0;
+    glfwGetCursorPos(window, &curX, &curY);
 
-    s_Instance->m_LastMouseX = xpos;
-    s_Instance->m_LastMouseY = ypos;
+    if (action == GLFW_PRESS) {
+        if (s_instance_->m_imgui_layer_ &&
+            (!s_instance_->isPointInsideViewport(curX, curY) ||
+             s_instance_->m_imgui_layer_->IsGizmoHovered() ||
+             s_instance_->m_imgui_layer_->IsGizmoUsing())) {
+            return;
+        }
 
-    s_Instance->m_AppState.camera->ProcessMouseMovement(xoffset, yoffset);
+        s_instance_->m_press_mouse_x_ = curX;
+        s_instance_->m_press_mouse_y_ = curY;
+        s_instance_->m_last_mouse_x_ = curX;
+        s_instance_->m_last_mouse_y_ = curY;
+
+        if (button == GLFW_MOUSE_BUTTON_MIDDLE) {
+            s_instance_->m_drag_mode_ =
+                (mods & GLFW_MOD_SHIFT) ? CameraDragMode::Pan : CameraDragMode::Orbit;
+        }
+        else if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+            s_instance_->m_drag_mode_ = CameraDragMode::FlyLook;
+        }
+        else if (button == GLFW_MOUSE_BUTTON_LEFT) {
+            if (mods & GLFW_MOD_ALT) {
+                s_instance_->m_drag_mode_ = CameraDragMode::Orbit;
+            }
+            else {
+                s_instance_->m_left_click_candidate_ = true;
+                s_instance_->m_drag_mode_ = CameraDragMode::Orbit;
+            }
+        }
+    }
+    else if (action == GLFW_RELEASE) {
+        if (button == GLFW_MOUSE_BUTTON_LEFT && s_instance_->m_left_click_candidate_) {
+            const double dx = curX - s_instance_->m_press_mouse_x_;
+            const double dy = curY - s_instance_->m_press_mouse_y_;
+            if (std::hypot(dx, dy) < 5.0 &&
+                (!s_instance_->m_imgui_layer_ || !s_instance_->m_imgui_layer_->IsGizmoUsing())) {
+                const auto &vp = s_instance_->m_app_state_.viewportRect;
+                const int localX = static_cast<int>(curX - vp.x);
+                const int localY = static_cast<int>(curY - vp.y);
+                const int vpW = static_cast<int>(vp.width);
+                const int vpH = static_cast<int>(vp.height);
+
+                const PickResult hit = s_instance_->m_renderer_->PickMesh(
+                    s_instance_->m_app_state_.currentScene, s_instance_->m_app_state_.camera,
+                    localX, localY, vpW, vpH);
+
+                if (s_instance_->m_app_state_.selectedEntity) {
+                    s_instance_->m_app_state_.selectedEntity->SetSelected(false);
+                }
+
+                if (hit.IsHit()) {
+                    s_instance_->m_app_state_.selectedEntity = hit.entity;
+                    s_instance_->m_app_state_.selectedMesh = hit.mesh;
+                    hit.entity->SetSelected(true);
+                }
+                else {
+                    s_instance_->m_app_state_.selectedEntity = nullptr;
+                    s_instance_->m_app_state_.selectedMesh = nullptr;
+                }
+            }
+            s_instance_->m_left_click_candidate_ = false;
+        }
+
+        s_instance_->m_drag_mode_ = CameraDragMode::None;
+    }
 }
 
-void Application::ScrollCallback(GLFWwindow* /*window*/, double /*xoffset*/, double yoffset)
+void Application::cursorPosCallback(GLFWwindow * /*window*/, double xpos, double ypos)
 {
-    if (!s_Instance) return;
-
-    if (!s_Instance->m_BlenderUI && s_Instance->m_ImGuiLayer) {
-        ImGuiIO& io = ImGui::GetIO();
-        if (io.WantCaptureMouse) return;
+    if (!s_instance_ || s_instance_->m_drag_mode_ == CameraDragMode::None ||
+        !s_instance_->m_app_state_.camera) {
+        return;
     }
 
-    s_Instance->m_AppState.camera->ProcessMouseScroll(static_cast<float>(yoffset));
+    if (s_instance_->m_imgui_layer_ && s_instance_->m_imgui_layer_->IsGizmoUsing()) {
+        s_instance_->m_drag_mode_ = CameraDragMode::None;
+        return;
+    }
+
+    const float dx = static_cast<float>(xpos - s_instance_->m_last_mouse_x_);
+    const float dy = static_cast<float>(ypos - s_instance_->m_last_mouse_y_);
+    s_instance_->m_last_mouse_x_ = xpos;
+    s_instance_->m_last_mouse_y_ = ypos;
+
+    switch (s_instance_->m_drag_mode_) {
+        case CameraDragMode::Orbit:
+            s_instance_->m_app_state_.camera->Orbit(dx, dy);
+            break;
+        case CameraDragMode::Pan:
+            s_instance_->m_app_state_.camera->Pan(dx, dy);
+            break;
+        case CameraDragMode::FlyLook:
+            s_instance_->m_app_state_.camera->ProcessMouseMovement(dx, -dy);
+            break;
+        case CameraDragMode::None:
+            break;
+    }
 }
 
-void Application::KeyCallback(GLFWwindow* /*window*/, int key, int /*scancode*/, int action, int mods)
+void Application::scrollCallback(GLFWwindow *window, double /*xoffset*/, double yoffset)
 {
-    if (!s_Instance || action != GLFW_PRESS) return;
+    if (!s_instance_ || !s_instance_->m_app_state_.camera) {
+        return;
+    }
+
+    double curX = 0.0;
+    double curY = 0.0;
+    glfwGetCursorPos(window, &curX, &curY);
+    if (!s_instance_->isPointInsideViewport(curX, curY)) {
+        return;
+    }
+
+    s_instance_->m_app_state_.camera->Dolly(static_cast<float>(yoffset));
+}
+
+void Application::keyCallback(GLFWwindow *window, int key, int /*scancode*/, int action, int mods)
+{
+    if (!s_instance_ || action != GLFW_PRESS) {
+        return;
+    }
+
+    if (s_instance_->m_imgui_layer_ && ImGui::GetIO().WantTextInput) {
+        return;
+    }
+
+    if (key == GLFW_KEY_ESCAPE) {
+        glfwSetWindowShouldClose(window, GLFW_TRUE);
+        return;
+    }
 
     if (key == GLFW_KEY_O && (mods & GLFW_MOD_CONTROL)) {
-        s_Instance->m_AppState.showModelLoader = true;
+        s_instance_->m_app_state_.showModelLoader = true;
+    }
+    else if (key == GLFW_KEY_S && (mods & GLFW_MOD_CONTROL)) {
+        s_instance_->saveScreenshot("renders/viewport_capture.png");
+    }
+    else if (key == GLFW_KEY_F) {
+        s_instance_->focusCameraOnSelection();
+    }
+    else if (key == GLFW_KEY_G && !(mods & GLFW_MOD_CONTROL)) {
+        s_instance_->m_app_state_.renderSettings.gizmoMode = GizmoMode::Translate;
+    }
+    else if (key == GLFW_KEY_R && !(mods & GLFW_MOD_CONTROL)) {
+        s_instance_->m_app_state_.renderSettings.gizmoMode = GizmoMode::Rotate;
+    }
+    else if (key == GLFW_KEY_S && !(mods & GLFW_MOD_CONTROL) &&
+             s_instance_->m_drag_mode_ == CameraDragMode::None &&
+             !s_instance_->m_app_state_.viewportRect.isHovered) {
+        s_instance_->m_app_state_.renderSettings.gizmoMode = GizmoMode::Scale;
+    }
+    else if (key == GLFW_KEY_1 && s_instance_->m_app_state_.camera) {
+        s_instance_->m_app_state_.camera->SetViewPreset(CameraViewPreset::Front);
+    }
+    else if (key == GLFW_KEY_3 && s_instance_->m_app_state_.camera) {
+        s_instance_->m_app_state_.camera->SetViewPreset(CameraViewPreset::Right);
+    }
+    else if (key == GLFW_KEY_7 && s_instance_->m_app_state_.camera) {
+        s_instance_->m_app_state_.camera->SetViewPreset(CameraViewPreset::Top);
+    }
+    else if (key == GLFW_KEY_DELETE && s_instance_->m_app_state_.selectedEntity) {
+        s_instance_->m_app_state_.currentScene->RemoveEntity(s_instance_->m_app_state_.selectedEntity);
+        s_instance_->m_app_state_.selectedEntity = nullptr;
+        s_instance_->m_app_state_.selectedMesh = nullptr;
+    }
+}
+
+void Application::dropCallback(GLFWwindow * /*window*/, int count, const char **paths)
+{
+    if (!s_instance_ || count <= 0 || !paths) {
+        return;
     }
 
-    if (key == GLFW_KEY_F && s_Instance->m_AppState.selectedEntity) {
-        s_Instance->FocusCameraOnSelection();
-    }
-
-    if (key == GLFW_KEY_DELETE && s_Instance->m_AppState.selectedEntity) {
-        s_Instance->m_AppState.currentScene->RemoveEntity(s_Instance->m_AppState.selectedEntity);
-        s_Instance->m_AppState.selectedEntity = nullptr;
+    for (int i = 0; i < count; ++i) {
+        const std::string filePath(paths[i]);
+        const std::string ext = toLowerCopy(std::filesystem::path(filePath).extension().string());
+        if (ext == ".hdr") {
+            s_instance_->loadHdriAsync(filePath);
+        }
+        else if (ext == ".glb" || ext == ".gltf" || ext == ".fbx" || ext == ".obj" ||
+                 ext == ".dae" || ext == ".stl") {
+            s_instance_->loadModelAsync(filePath, false);
+        }
     }
 }
 

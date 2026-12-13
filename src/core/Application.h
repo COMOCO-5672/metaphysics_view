@@ -1,12 +1,12 @@
 #pragma once
 
-// GLEW must be included before any OpenGL headers
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 
-#include "../core/scene/Scene.h"
 #include "../core/camera/Camera.h"
 #include "../core/renderer/ISceneRenderer.h"
+#include "../core/scene/Scene.h"
+#include "../core/threading/AsyncAssetLoader.h"
 #include "../platform/opengl/OpenGLRenderer.h"
 #include "../ui/blender_ui/BlenderUI.h"
 #include "../ui/imgui_layer/ImGuiLayer.h"
@@ -15,54 +15,88 @@
 #endif
 
 #include <memory>
+#include <string>
 
-namespace Metaphysics {
+namespace Metaphysics
+{
 
-class Application {
+struct ApplicationOptions {
+    std::string initialModelPath;
+    std::string initialHdriPath;
+    std::string screenshotPath;
+    std::string lightingPreset;
+    int maxFrames = 0; // 0 = run interactively until closed
+    int windowWidth = 1600;
+    int windowHeight = 920;
+};
+
+class Application
+{
 public:
     Application();
     ~Application();
 
-    bool Init();
+    bool Init(const ApplicationOptions &options = ApplicationOptions {});
     void Run();
     void Shutdown();
 
 private:
-    void ProcessInput();
-    void Update(float deltaTime);
-    void Render();
+    void processInput();
+    void update(float deltaTime);
+    void render();
 
-    void LoadModel(const std::string& path);
-    void FocusCameraOnSelection();
-    void LoadStartupModel();
-    glm::vec3 ComputeSpawnPosition() const;
+    void loadModelAsync(const std::string &path, bool replaceScene = false);
+    void loadHdriAsync(const std::string &path);
+    void pollAsyncAssetResults();
+    void applyLoadedModel(const std::shared_ptr<Model> &model, bool replaceScene);
+    void focusCameraOnSelection();
+    void loadStartupAssets();
+    void saveScreenshot(const std::string &path);
+    void pushNotification(const std::string &message, float durationSec = 4.0f);
+    glm::vec3 computeSpawnPosition() const;
+    bool isPointInsideViewport(double x, double y) const;
 
-    static void FramebufferSizeCallback(GLFWwindow* window, int width, int height);
-    static void MouseButtonCallback(GLFWwindow* window, int button, int action, int mods);
-    static void CursorPosCallback(GLFWwindow* window, double xpos, double ypos);
-    static void ScrollCallback(GLFWwindow* window, double xoffset, double yoffset);
-    static void KeyCallback(GLFWwindow* window, int key, int scancode, int action, int mods);
+    static void framebufferSizeCallback(GLFWwindow *window, int width, int height);
+    static void mouseButtonCallback(GLFWwindow *window, int button, int action, int mods);
+    static void cursorPosCallback(GLFWwindow *window, double xpos, double ypos);
+    static void scrollCallback(GLFWwindow *window, double xoffset, double yoffset);
+    static void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods);
+    static void dropCallback(GLFWwindow *window, int count, const char **paths);
 
 private:
-    GLFWwindow* m_Window = nullptr;
+    enum class CameraDragMode {
+        None = 0,
+        Orbit,
+        Pan,
+        FlyLook
+    };
 
-    std::unique_ptr<ISceneRenderer> m_Renderer;
-    std::unique_ptr<ImGuiLayer> m_ImGuiLayer;
-    std::unique_ptr<BlenderUI> m_BlenderUI;
+    GLFWwindow *m_window_ = nullptr;
+    ApplicationOptions m_options_;
 
-    AppState m_AppState;
+    std::unique_ptr<ISceneRenderer> m_renderer_;
+    std::unique_ptr<ImGuiLayer> m_imgui_layer_;
+    std::unique_ptr<BlenderUI> m_blender_ui_;
+    std::unique_ptr<AsyncAssetLoader> m_asset_loader_;
 
-    RendererAPIType m_ActiveAPI = RendererAPIType::OpenGL;
+    AppState m_app_state_;
+    RendererAPIType m_active_api_ = RendererAPIType::OpenGL;
 
-    float m_LastFrameTime = 0.0f;
-    float m_DeltaTime = 0.0f;
+    float m_last_frame_time_ = 0.0f;
+    float m_delta_time_ = 0.0f;
+    float m_smoothed_fps_ = 60.0f;
+    int m_rendered_frames_ = 0;
+    int m_frames_since_load_ = 0;
+    bool m_screenshot_captured_ = false;
 
-    bool m_MousePressed = false;
-    bool m_FirstMouse = true;
-    double m_LastMouseX = 0.0;
-    double m_LastMouseY = 0.0;
+    CameraDragMode m_drag_mode_ = CameraDragMode::None;
+    bool m_left_click_candidate_ = false;
+    double m_press_mouse_x_ = 0.0;
+    double m_press_mouse_y_ = 0.0;
+    double m_last_mouse_x_ = 0.0;
+    double m_last_mouse_y_ = 0.0;
 
-    static Application* s_Instance;
+    static Application *s_instance_;
 };
 
 } // namespace Metaphysics

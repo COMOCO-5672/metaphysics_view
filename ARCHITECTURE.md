@@ -1,251 +1,55 @@
-# Metaphysics 3D Renderer
+# Metaphysics 3D Studio — Architecture
 
-一个清晰、可扩展的3D渲染器，采用API与UI分离的架构设计。
+## 分层架构
 
-## 🏗️ 架构设计
+项目严格划分为三层，保证核心域代码与图形 API / UI 框架解耦：
 
-```
+```text
 src/
-├── core/                   # 核心API层（与渲染API无关）
-│   ├── Application.cpp/h   # 应用程序主类
-│   ├── renderer/          
-│   │   └── RenderAPI.h    # 渲染API抽象接口
-│   ├── camera/            
-│   │   └── Camera.cpp/h   # 相机系统
-│   ├── material/          
-│   │   └── Material.cpp/h # 材质系统
-│   ├── model/             
-│   │   └── Model.cpp/h    # 模型加载（Assimp）
-│   └── scene/             
-│       └── Scene.cpp/h    # 场景管理（实体、变换）
+├── core/                               # 平台与渲染后端无关的核心层
+│   ├── Application.h/.cpp              # 应用生命周期、输入路由、异步轮询、CLI 入口
+│   ├── camera/Camera.h/.cpp            # Blender 风格 Orbit/Pan/Dolly + Fly 相机
+│   ├── material/Material.h/.cpp        # Metallic-Roughness PBR 材质与预设（兼容 Phong）
+│   ├── texture/Texture.h/.cpp          # 线程安全纹理加载器（stb_image / HDR / PNG 导出）
+│   ├── model/Model.h/.cpp              # Assimp 多格式加载、节点变换、内嵌纹理/相机、基础几何体
+│   ├── scene/Scene.h/.cpp              # Scene / Entity 管理、原子 ID、世界空间 AABB
+│   ├── math/RayPicker.h/.cpp           # 共享 AABB + Möller-Trumbore 子网格级射线拾取
+│   ├── threading/
+│   │   ├── ThreadPool.h/.cpp           # RAII C++17 工作线程池
+│   │   └── AsyncAssetLoader.h/.cpp     # 后台模型与 HDRI 异步加载队列及进度上报
+│   └── renderer/
+│       ├── RenderAPI.h/.cpp            # 顶点布局（Pos/Normal/UV/Tangent/Bitangent）与 API 枚举
+│       ├── RenderSettings.h            # 多光源、IBL、阴影、Bloom/ToneMap、Gizmo、统计信息
+│       └── ISceneRenderer.h            # 渲染后端统一抽象契约
 │
-├── platform/              # 平台相关实现
-│   ├── opengl/           # OpenGL实现
-│   │   ├── Shader.cpp/h  # 着色器封装
-│   │   └── OpenGLRenderer.cpp/h  # OpenGL渲染器
-│   └── windows/          # Windows入口
-│       └── main.cpp
+├── platform/                           # 图形后端与操作系统入口
+│   ├── opengl/
+│   │   ├── Shader.h/.cpp               # GLSL 着色器封装与 Uniform 缓存
+│   │   ├── OpenGLShaders.h             # PBR / IBL / Shadow / Skybox / Bloom / ToneMap 着色器集
+│   │   └── OpenGLRenderer.h/.cpp       # 离屏 HDR FBO、完整 GPU IBL、PCF 阴影、MRT Bloom
+│   ├── directx/
+│   │   └── DirectX11Renderer.h/.cpp    # DX11 离屏视口纹理、PBR HLSL 多光源与纹理绑定、PNG 截屏
+│   └── windows/main.cpp                # Windows 入口与命令行参数解析
 │
-└── ui/                   # UI层
-    └── imgui_layer/      # ImGui UI实现
-        └── ImGuiLayer.cpp/h
+└── ui/                                 # 编辑器界面层（不依赖具体图形 API）
+    ├── gizmo/TransformGizmo.h/.cpp     # 渲染器无关的 3D 变换 Gizmo 与视角方向球
+    ├── imgui_layer/ImGuiLayer.h/.cpp   # Blender 风格多面板工作区与 PBR 检视器
+    └── blender_ui/BlenderUI.h/.cpp     # 独立自绘 UI 原型后端（METAPHYSICS_UI=blender）
 ```
 
-## ✨ 核心特性
+## OpenGL 3.3 渲染管线流程
 
-### 已实现功能
+1. **IBL 预计算（按需）**：将 `.hdr` 等距柱状贴图或程序化穹顶渲染至 `512×512 RGB16F` Cubemap，卷积生成 `32×32` Diffuse Irradiance Map、`128×128` 5-Mip Prefiltered Specular Map 与 `512×512 RG16F` BRDF LUT。
+2. **Directional Shadow Pass**：以场景世界包围盒自适应正交视锥渲染 `2048×2048` 深度贴图。
+3. **HDR Geometry & Lighting Pass（`RGBA16F` MRT）**：
+   - Opaque & Alpha-Masked 网格执行 Cook-Torrance GGX PBR + IBL + 3×3 PCF 软阴影，同时输出 `BrightColor` 供 Bloom 提取。
+   - Skybox Pass（`GL_LEQUAL` 早期深度剔除）。
+   - Alpha-Blended 网格按相机距离由远及近排序渲染。
+   - Grid / Axes / Bounding Box / Light Gizmo 辅助线叠加。
+4. **HDR Bloom & Post-Processing Pass**：半分辨率 Ping-Pong 双向高斯模糊 → ACES Filmic / Reinhard / Neutral 色调映射 + Exposure + Vignette + Gamma → 输出至 `RGBA8` 离屏视口纹理供 ImGui 展示或 PNG 导出。
 
-1. **模型加载**
-   - 支持多种3D格式（OBJ, FBX, GLTF, DAE等）
-   - 使用Assimp库加载
-   - 自动计算法线和包围盒
+## 命名与代码规范
 
-2. **场景管理**
-   - 实体系统（Entity-Component模式）
-   - Transform操作（平移、旋转、缩放）
-   - 场景层级管理
-
-3. **相机系统**
-   - 自由相机控制
-   - WASD移动，QE上下
-   - 鼠标拖拽旋转视角
-   - 滚轮缩放
-
-4. **渲染系统**
-   - Phong光照模型
-   - 材质系统（环境光、漫反射、镜面反射）
-   - 选中实体高亮（线框显示）
-
-5. **交互功能**
-   - 点击拾取3D物体（射线检测）
-   - 实时调整材质颜色
-   - 实体属性编辑
-
-6. **ImGui UI**
-   - 场景层级面板
-   - 属性编辑器
-   - 模型加载对话框
-   - Docking支持
-
-## 🎮 操作说明
-
-### 相机控制
-- **W/A/S/D**: 前后左右移动
-- **Q/E**: 上下移动
-- **鼠标左键拖拽**: 旋转视角
-- **鼠标滚轮**: 缩放
-- **左键单击**: 选择物体
-
-### 快捷键
-- **Ctrl+O**: 打开模型加载对话框
-- **Delete**: 删除选中的实体
-- **ESC**: 退出程序
-
-### UI面板
-- **Scene Hierarchy**: 显示场景中所有实体
-- **Properties**: 编辑选中实体的属性（位置、旋转、缩放、材质等）
-- **File → Load Model**: 加载3D模型
-
-## 🔧 构建与运行
-
-### 依赖库
-- OpenGL 3.3+
-- GLFW 3.x
-- GLEW
-- GLM
-- Assimp
-- ImGui（已包含在framework中）
-
-### Windows构建（MinGW）
-
-```bash
-# 1. 创建构建目录
-mkdir build
-cd build
-
-# 2. 配置CMake
-cmake -G "MinGW Makefiles" ..
-
-# 3. 编译
-cmake --build .
-
-# 4. 运行
-./bin/metaphysics.exe
-```
-
-### Visual Studio构建
-
-```bash
-# 1. 创建构建目录
-mkdir msvc-build
-cd msvc-build
-
-# 2. 配置CMake
-cmake ..
-
-# 3. 在Visual Studio中打开 metaphysics.sln
-# 4. 编译并运行
-```
-
-## 📦 加载模型示例
-
-1. 按 `Ctrl+O` 打开模型加载对话框
-2. 输入模型路径，例如：
-   - `models/cube.obj`
-   - `D:/models/character.fbx`
-   - `C:/projects/assets/scene.gltf`
-3. 点击 "Load" 按钮
-4. 模型将自动加载并显示在场景中
-
-## 🏛️ 架构优势
-
-### API与UI分离
-
-```
-Core API (平台无关)
-    ↓
-Platform Layer (OpenGL/DirectX)
-    ↓
-UI Layer (ImGui/Qt)
-```
-
-- **Core层**: 纯C++，不依赖任何渲染API
-- **Platform层**: 实现具体的渲染API（当前是OpenGL，未来可扩展DirectX）
-- **UI层**: 独立的UI实现（当前是ImGui，可替换为Qt）
-
-### 扩展到DirectX
-
-要添加DirectX支持，只需：
-
-1. 创建 `src/platform/directx/` 目录
-2. 实现 `DirectXRenderer` 类（继承/实现与 `OpenGLRenderer` 相同的接口）
-3. 在 `Application` 中切换渲染器
-
-**不需要修改任何Core层代码！**
-
-### 扩展到Qt UI
-
-要切换到Qt UI，只需：
-
-1. 创建 `src/ui/qt_layer/` 目录
-2. 实现Qt窗口和控件
-3. 使用相同的 `Scene`、`Camera`、`Model` 等Core API
-
-**不需要修改任何渲染代码！**
-
-## 🎨 材质编辑
-
-选中物体后，在Properties面板可以编辑：
-
-- **Ambient**: 环境光颜色
-- **Diffuse**: 漫反射颜色（物体主要颜色）
-- **Specular**: 镜面反射颜色（高光颜色）
-- **Shininess**: 光泽度（1-256）
-
-实时预览效果！
-
-## 🔍 拾取系统
-
-点击3D视图中的物体即可选中，选中后：
-- 显示橙色线框高亮
-- Properties面板显示详细信息
-- 可以编辑Transform和材质
-
-拾取使用射线检测算法（Möller–Trumbore）：
-- 将屏幕坐标转换为射线
-- 遍历所有三角形
-- 返回最近的相交物体
-
-## 📝 代码示例
-
-### 加载模型
-
-```cpp
-auto model = std::make_shared<Model>();
-if (model->LoadFromFile("path/to/model.obj")) {
-    auto entity = scene->CreateEntity("MyModel", model);
-    entity->SetPosition(glm::vec3(0, 0, 0));
-}
-```
-
-### 修改材质
-
-```cpp
-auto mesh = model->GetMeshes()[0];
-mesh->material->SetDiffuse(glm::vec3(1.0f, 0.0f, 0.0f)); // 红色
-mesh->material->SetShininess(128.0f); // 高光泽
-```
-
-### 相机控制
-
-```cpp
-camera->ProcessKeyboard(CameraMovement::FORWARD, deltaTime);
-camera->ProcessMouseMovement(xoffset, yoffset);
-camera->ProcessMouseScroll(yoffset);
-```
-
-## 🚀 未来扩展
-
-已为以下功能预留架构：
-
-- [ ] DirectX 11/12 渲染后端
-- [ ] Qt UI层
-- [ ] PBR材质
-- [ ] 纹理支持
-- [ ] 阴影系统
-- [ ] 多光源
-- [ ] 场景序列化/保存
-- [ ] 骨骼动画
-- [ ] 粒子系统
-
-## 📄 License
-
-MIT License
-
-## 👨‍💻 作者
-
-Metaphysics Team
-
----
-
-**Enjoy 3D Rendering! 🎉**
+- **成员变量**：`m_<snake_case>_`（如 `m_viewport_width_`、`m_albedo_color_`），静态成员 `s_<snake_case>_`。
+- **成员函数**：`public` 方法采用 `PascalCase`（如 `GetPosition`、`RenderScene`）；`private` / `protected` 方法采用 `camelCase`（如 `updateTransform`、`setupMesh`）。
+- **资源安全**：所有线程池、着色器与 COM 对象均采用 RAII 管理；后台线程仅做 CPU 解析与图片解码，GPU 资源上传全部收敛在渲染主线程执行。

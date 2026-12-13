@@ -11,35 +11,46 @@
 #endif
 #include <d3d11.h>
 #include <dxgi.h>
-#include <wrl/client.h>
 #include <unordered_map>
 #include <vector>
+#include <wrl/client.h>
 
-namespace Metaphysics {
+namespace Metaphysics
+{
 
-class DirectX11Renderer : public ISceneRenderer {
+class DirectX11Renderer : public ISceneRenderer
+{
 public:
     DirectX11Renderer();
-    ~DirectX11Renderer();
+    ~DirectX11Renderer() override;
 
-    bool Init(void* window) override;
+    bool Init(void *window) override;
     void Shutdown() override;
 
-    void BeginFrame(const glm::vec4& clearColor) override;
+    void BeginFrame(const glm::vec4 &clearColor) override;
     void EndFrame() override;
 
-    void RenderScene(std::shared_ptr<Scene> scene, std::shared_ptr<Camera> camera,
-                     const RenderSettings& settings) override;
+    void RenderScene(std::shared_ptr<Scene> scene,
+                     std::shared_ptr<Camera> camera,
+                     const RenderSettings &settings) override;
 
     void SetViewport(uint32_t x, uint32_t y, uint32_t width, uint32_t height) override;
+    void ResizeViewport(uint32_t width, uint32_t height) override;
+
+    void *GetViewportTextureID() const override;
+    bool UsesOffscreenViewport() const override { return true; }
+
+    bool CaptureViewportToPng(const std::string &filePath) override;
+    RenderStats GetRenderStats() const override { return m_stats_; }
 
     std::shared_ptr<Entity> PickEntity(std::shared_ptr<Scene> scene,
                                        std::shared_ptr<Camera> camera,
-                                       int mouseX, int mouseY,
-                                       int screenWidth, int screenHeight) override;
+                                       int mouseX,
+                                       int mouseY,
+                                       int screenWidth,
+                                       int screenHeight) override;
 
-    void RenderBlenderUI(const BlenderDrawList& drawList) override;
-
+    void RenderBlenderUI(const BlenderDrawList &drawList) override;
     UIRendererContext GetUIContext() const override;
 
 private:
@@ -54,22 +65,33 @@ private:
         glm::vec3 color;
     };
 
+    struct DxLightData {
+        glm::vec4 positionType;    // xyz = pos, w = type (0=Dir,1=Point,2=Spot)
+        glm::vec4 directionRange;  // xyz = dir, w = range
+        glm::vec4 colorIntensity;  // xyz = color, w = intensity
+        glm::vec4 coneParams;      // x = cosInner, y = cosOuter, z = unused, w = unused
+    };
+
     struct SceneConstants {
         glm::mat4 view;
         glm::mat4 projection;
         glm::vec4 viewPos;
-        glm::vec4 lightPos;
-        glm::vec4 lightColor;
-        glm::vec4 lightParams;
+        glm::vec4 envParams;       // x = iblIntensity, y = exposure, z = gamma, w = toneMapMode
+        glm::vec4 skyZenith;
+        glm::vec4 skyHorizon;
+        glm::vec4 skyGround;
+        glm::vec4 shadingMeta;     // x = shadingMode, y = lightCount, z = unused, w = unused
+        DxLightData lights[16];
     };
 
     struct ObjectConstants {
         glm::mat4 model;
         glm::mat4 normalMatrix;
-        glm::vec4 materialAmbient;
-        glm::vec4 materialDiffuse;
-        glm::vec4 materialSpecular;
-        glm::vec4 materialParams;
+        glm::vec4 albedoOpacity;   // rgb = albedo, a = opacity
+        glm::vec4 pbrParams;       // x = metallic, y = roughness, z = ao, w = normalScale
+        glm::vec4 emissiveStrength;// rgb = emissiveColor, w = emissiveStrength
+        glm::vec4 textureFlags;    // x = hasAlbedo, y = hasNormal, z = hasMR, w = hasEmissive
+        glm::vec4 alphaParams;     // x = alphaMode, y = alphaCutoff, z = isWireOverride, w = 0
     };
 
     struct LineConstants {
@@ -89,70 +111,96 @@ private:
     };
 
 private:
-    bool CreateDeviceAndSwapChain(HWND hwnd);
-    bool CreateRenderTargets();
-    bool CreateShaders();
-    bool CreateStates();
-    bool CreateConstantBuffers();
+    bool createDeviceAndSwapChain(HWND hwnd);
+    bool createSwapChainRenderTargets();
+    bool createOffscreenViewportTargets(uint32_t width, uint32_t height);
+    bool createShaders();
+    bool createStates();
+    bool createConstantBuffers();
+    bool createFallbackTextures();
 
-    void RecreateSwapChainResources();
+    void recreateSwapChainResources();
+    void ensureMeshResources(const std::shared_ptr<Mesh> &mesh);
+    ID3D11ShaderResourceView *getOrUploadTexture(const std::shared_ptr<TextureData> &texture);
 
-    void EnsureMeshResources(const std::shared_ptr<Mesh>& mesh);
-
-    void BuildGrid(const RenderSettings& settings);
-    void RenderGridAndAxes(const glm::mat4& view, const glm::mat4& projection,
-                           const RenderSettings& settings);
-    void EnsureUIBufferSize(uint32_t requiredBytes);
-
-    bool RayIntersectsTriangle(const glm::vec3& rayOrigin, const glm::vec3& rayDir,
-                               const glm::vec3& v0, const glm::vec3& v1, const glm::vec3& v2,
-                               float& t) const;
+    void buildGrid(const RenderSettings &settings);
+    void renderGridAndAxes(const glm::mat4 &view,
+                           const glm::mat4 &projection,
+                           const RenderSettings &settings);
+    void ensureUIBufferSize(uint32_t requiredBytes);
 
 private:
-    void* m_Window = nullptr;
+    void *m_window_ = nullptr;
 
-    Microsoft::WRL::ComPtr<ID3D11Device> m_Device;
-    Microsoft::WRL::ComPtr<ID3D11DeviceContext> m_Context;
-    Microsoft::WRL::ComPtr<IDXGISwapChain> m_SwapChain;
+    Microsoft::WRL::ComPtr<ID3D11Device> m_device_;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> m_context_;
+    Microsoft::WRL::ComPtr<IDXGISwapChain> m_swap_chain_;
 
-    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_RTV;
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> m_DepthStencil;
-    Microsoft::WRL::ComPtr<ID3D11DepthStencilView> m_DSV;
+    // Backbuffer targets (for ImGui presentation)
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_rtv_;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> m_depth_stencil_;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilView> m_dsv_;
 
-    Microsoft::WRL::ComPtr<ID3D11VertexShader> m_MeshVS;
-    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_MeshPS;
-    Microsoft::WRL::ComPtr<ID3D11InputLayout> m_MeshLayout;
+    // Offscreen viewport targets (rendered into ImGui central Viewport)
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> m_viewport_tex_;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_viewport_rtv_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_viewport_srv_;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> m_viewport_depth_tex_;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilView> m_viewport_dsv_;
 
-    Microsoft::WRL::ComPtr<ID3D11VertexShader> m_LineVS;
-    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_LinePS;
-    Microsoft::WRL::ComPtr<ID3D11InputLayout> m_LineLayout;
-    Microsoft::WRL::ComPtr<ID3D11VertexShader> m_UIVS;
-    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_UIPS;
-    Microsoft::WRL::ComPtr<ID3D11InputLayout> m_UILayout;
+    // Shaders & layouts
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> m_mesh_vs_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_mesh_ps_;
+    Microsoft::WRL::ComPtr<ID3D11InputLayout> m_mesh_layout_;
 
-    Microsoft::WRL::ComPtr<ID3D11Buffer> m_SceneCB;
-    Microsoft::WRL::ComPtr<ID3D11Buffer> m_ObjectCB;
-    Microsoft::WRL::ComPtr<ID3D11Buffer> m_LineCB;
-    Microsoft::WRL::ComPtr<ID3D11Buffer> m_UICB;
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> m_line_vs_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_line_ps_;
+    Microsoft::WRL::ComPtr<ID3D11InputLayout> m_line_layout_;
 
-    Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_RasterSolid;
-    Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_RasterWire;
-    Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_RasterNoCull;
-    Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_DepthState;
-    Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_UIDepthState;
-    Microsoft::WRL::ComPtr<ID3D11BlendState> m_BlendState;
+    Microsoft::WRL::ComPtr<ID3D11VertexShader> m_ui_vs_;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_ui_ps_;
+    Microsoft::WRL::ComPtr<ID3D11InputLayout> m_ui_layout_;
 
-    Microsoft::WRL::ComPtr<ID3D11Buffer> m_GridVB;
-    uint32_t m_GridVertexCount = 0;
-    uint32_t m_GridVBSizeBytes = 0;
-    Microsoft::WRL::ComPtr<ID3D11Buffer> m_UIVB;
-    uint32_t m_UIVBSizeBytes = 0;
+    // Constant buffers
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_scene_cb_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_object_cb_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_line_cb_;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_ui_cb_;
 
-    std::unordered_map<const Mesh*, MeshGpuResources> m_MeshResources;
+    // States & samplers
+    Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_raster_solid_;
+    Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_raster_wire_;
+    Microsoft::WRL::ComPtr<ID3D11RasterizerState> m_raster_no_cull_;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_depth_state_;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_depth_read_only_state_;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilState> m_ui_depth_state_;
+    Microsoft::WRL::ComPtr<ID3D11BlendState> m_blend_state_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> m_linear_sampler_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_white_srv_;
 
-    uint32_t m_ViewportWidth = 800;
-    uint32_t m_ViewportHeight = 600;
+    // Geometry & textures
+    std::unordered_map<const Mesh *, MeshGpuResources> m_mesh_resources_;
+    std::unordered_map<uint64_t, Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>> m_gpu_textures_;
+
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_grid_vb_;
+    uint32_t m_grid_vertex_count_ = 0;
+    float m_last_grid_size_ = 0.0f;
+    float m_last_grid_spacing_ = 0.0f;
+    bool m_last_grid_color_negative_axes_ = true;
+    bool m_last_show_axis_x_ = true;
+    bool m_last_show_axis_y_ = true;
+    bool m_last_show_axis_z_ = true;
+
+    Microsoft::WRL::ComPtr<ID3D11Buffer> m_ui_vb_;
+    uint32_t m_ui_vb_capacity_ = 0;
+
+    uint32_t m_window_width_ = 1280;
+    uint32_t m_window_height_ = 720;
+    uint32_t m_viewport_width_ = 1280;
+    uint32_t m_viewport_height_ = 720;
+    RenderStats m_stats_;
 };
 
 } // namespace Metaphysics
+
 #endif

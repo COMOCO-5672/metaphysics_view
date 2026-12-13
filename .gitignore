@@ -1,3 +1,5 @@
 build/
 build_*/
 imgui.ini
+renders/
+models/cyberpunk_vending_tifa/*.glb

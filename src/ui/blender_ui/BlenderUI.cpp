@@ -4,41 +4,41 @@ namespace Metaphysics {
 
 BlenderUI::BlenderUI()
 {
-    ResetDefaultPanels();
+    resetDefaultPanels();
     RebuildLayout();
 }
 
 void BlenderUI::SetViewportSize(int width, int height)
 {
-    m_ViewportWidth = width;
-    m_ViewportHeight = height;
+    m_viewport_width_ = width;
+    m_viewport_height_ = height;
     RebuildLayout();
 }
 
 void BlenderUI::SetTheme(const BlenderTheme& theme)
 {
-    m_Theme = theme;
+    m_theme_ = theme;
     RebuildLayout();
 }
 
 BlenderUIState& BlenderUI::GetState()
 {
-    return m_State;
+    return m_state_;
 }
 
 const BlenderUIState& BlenderUI::GetState() const
 {
-    return m_State;
+    return m_state_;
 }
 
 const BlenderTheme& BlenderUI::GetTheme() const
 {
-    return m_Theme;
+    return m_theme_;
 }
 
 const BlenderLayoutSnapshot& BlenderUI::GetLayout() const
 {
-    return m_Layout;
+    return m_layout_;
 }
 
 BlenderUIModel BlenderUI::BuildModel(const std::shared_ptr<Scene>& scene,
@@ -68,30 +68,30 @@ BlenderUIModel BlenderUI::BuildModel(const std::shared_ptr<Scene>& scene,
 
 void BlenderUI::RebuildLayout()
 {
-    const float width = static_cast<float>(m_ViewportWidth);
-    const float height = static_cast<float>(m_ViewportHeight);
-    const float topBarHeight = m_Theme.titleBarHeight;
-    const float workspaceTabsHeight = m_Theme.headerHeight;
-    const float statusBarHeight = m_Theme.statusBarHeight;
-    const float toolbarWidth = m_Theme.toolbarWidth;
-    const float outlinerWidth = m_Theme.outlinerWidth;
-    const float propertiesWidth = m_Theme.propertiesWidth;
-    const float viewportHeaderHeight = m_Theme.headerHeight;
+    const float width = static_cast<float>(m_viewport_width_);
+    const float height = static_cast<float>(m_viewport_height_);
+    const float topBarHeight = m_theme_.titleBarHeight;
+    const float workspaceTabsHeight = m_theme_.headerHeight;
+    const float statusBarHeight = m_theme_.statusBarHeight;
+    const float toolbarWidth = m_theme_.toolbarWidth;
+    const float outlinerWidth = m_theme_.outlinerWidth;
+    const float propertiesWidth = m_theme_.propertiesWidth;
+    const float viewportHeaderHeight = m_theme_.headerHeight;
 
     const float contentTop = topBarHeight + workspaceTabsHeight;
     const float contentHeight = height - contentTop - statusBarHeight;
     const float centerLeft = toolbarWidth + outlinerWidth;
     const float centerWidth = width - centerLeft - propertiesWidth;
 
-    m_Layout.topBar = {0.0f, 0.0f, width, topBarHeight};
-    m_Layout.workspaceTabs = {0.0f, topBarHeight, width, workspaceTabsHeight};
-    m_Layout.toolbar = {0.0f, contentTop, toolbarWidth, contentHeight};
-    m_Layout.outliner = {toolbarWidth, contentTop, outlinerWidth, contentHeight};
-    m_Layout.viewportHeader = {centerLeft, contentTop, centerWidth, viewportHeaderHeight};
-    m_Layout.viewport = {centerLeft, contentTop + viewportHeaderHeight, centerWidth,
+    m_layout_.topBar = {0.0f, 0.0f, width, topBarHeight};
+    m_layout_.workspaceTabs = {0.0f, topBarHeight, width, workspaceTabsHeight};
+    m_layout_.toolbar = {0.0f, contentTop, toolbarWidth, contentHeight};
+    m_layout_.outliner = {toolbarWidth, contentTop, outlinerWidth, contentHeight};
+    m_layout_.viewportHeader = {centerLeft, contentTop, centerWidth, viewportHeaderHeight};
+    m_layout_.viewport = {centerLeft, contentTop + viewportHeaderHeight, centerWidth,
                          contentHeight - viewportHeaderHeight};
-    m_Layout.properties = {centerLeft + centerWidth, contentTop, propertiesWidth, contentHeight};
-    m_Layout.statusBar = {0.0f, height - statusBarHeight, width, statusBarHeight};
+    m_layout_.properties = {centerLeft + centerWidth, contentTop, propertiesWidth, contentHeight};
+    m_layout_.statusBar = {0.0f, height - statusBarHeight, width, statusBarHeight};
 }
 
 void BlenderUI::BuildDrawList(const BlenderUIModel& model, BlenderDrawList& drawList) const
@@ -99,159 +99,159 @@ void BlenderUI::BuildDrawList(const BlenderUIModel& model, BlenderDrawList& draw
     drawList.Clear();
 
     auto drawButton = [this, &drawList](const BlenderRect& rect, bool active, const std::string& label) {
-        AddFilledRect(drawList, rect, active ? m_Theme.accentSoft : m_Theme.regionAltBackground);
-        AddStrokeRect(drawList, rect, active ? m_Theme.accent : m_Theme.border);
-        AddText(drawList, rect.x + 10.0f, rect.y + 7.0f,
-                active ? m_Theme.textPrimary : m_Theme.textMuted, label);
+        addFilledRect(drawList, rect, active ? m_theme_.accentSoft : m_theme_.regionAltBackground);
+        addStrokeRect(drawList, rect, active ? m_theme_.accent : m_theme_.border);
+        addText(drawList, rect.x + 10.0f, rect.y + 7.0f,
+                active ? m_theme_.textPrimary : m_theme_.textMuted, label);
     };
 
-    AddFilledRect(drawList, {0.0f, 0.0f, static_cast<float>(m_ViewportWidth),
-                  static_cast<float>(m_ViewportHeight)}, m_Theme.appBackground);
+    addFilledRect(drawList, {0.0f, 0.0f, static_cast<float>(m_viewport_width_),
+                  static_cast<float>(m_viewport_height_)}, m_theme_.appBackground);
 
-    AddFilledRect(drawList, m_Layout.topBar, m_Theme.regionAltBackground);
-    AddFilledRect(drawList, m_Layout.workspaceTabs, m_Theme.regionBackground);
-    AddFilledRect(drawList, m_Layout.toolbar, m_Theme.regionBackground);
-    AddFilledRect(drawList, m_Layout.outliner, m_Theme.regionBackground);
-    AddFilledRect(drawList, m_Layout.viewportHeader, m_Theme.regionAltBackground);
-    AddFilledRect(drawList, m_Layout.viewport, m_Theme.appBackground);
-    AddFilledRect(drawList, m_Layout.properties, m_Theme.regionBackground);
-    AddFilledRect(drawList, m_Layout.statusBar, m_Theme.regionAltBackground);
+    addFilledRect(drawList, m_layout_.topBar, m_theme_.regionAltBackground);
+    addFilledRect(drawList, m_layout_.workspaceTabs, m_theme_.regionBackground);
+    addFilledRect(drawList, m_layout_.toolbar, m_theme_.regionBackground);
+    addFilledRect(drawList, m_layout_.outliner, m_theme_.regionBackground);
+    addFilledRect(drawList, m_layout_.viewportHeader, m_theme_.regionAltBackground);
+    addFilledRect(drawList, m_layout_.viewport, m_theme_.appBackground);
+    addFilledRect(drawList, m_layout_.properties, m_theme_.regionBackground);
+    addFilledRect(drawList, m_layout_.statusBar, m_theme_.regionAltBackground);
 
-    AddStrokeRect(drawList, m_Layout.topBar, m_Theme.border);
-    AddStrokeRect(drawList, m_Layout.workspaceTabs, m_Theme.border);
-    AddStrokeRect(drawList, m_Layout.toolbar, m_Theme.border);
-    AddStrokeRect(drawList, m_Layout.outliner, m_Theme.border);
-    AddStrokeRect(drawList, m_Layout.viewportHeader, m_Theme.border);
-    AddStrokeRect(drawList, m_Layout.viewport, m_Theme.border);
-    AddStrokeRect(drawList, m_Layout.properties, m_Theme.border);
-    AddStrokeRect(drawList, m_Layout.statusBar, m_Theme.border);
+    addStrokeRect(drawList, m_layout_.topBar, m_theme_.border);
+    addStrokeRect(drawList, m_layout_.workspaceTabs, m_theme_.border);
+    addStrokeRect(drawList, m_layout_.toolbar, m_theme_.border);
+    addStrokeRect(drawList, m_layout_.outliner, m_theme_.border);
+    addStrokeRect(drawList, m_layout_.viewportHeader, m_theme_.border);
+    addStrokeRect(drawList, m_layout_.viewport, m_theme_.border);
+    addStrokeRect(drawList, m_layout_.properties, m_theme_.border);
+    addStrokeRect(drawList, m_layout_.statusBar, m_theme_.border);
 
-    AddText(drawList, 12.0f, 7.0f, m_Theme.textPrimary, "Metaphysics");
-    AddText(drawList, 112.0f, 7.0f, m_Theme.textMuted, "File");
-    AddText(drawList, 156.0f, 7.0f, m_Theme.textMuted, "Edit");
-    AddText(drawList, 200.0f, 7.0f, m_Theme.textMuted, "Render");
+    addText(drawList, 12.0f, 7.0f, m_theme_.textPrimary, "Metaphysics");
+    addText(drawList, 112.0f, 7.0f, m_theme_.textMuted, "File");
+    addText(drawList, 156.0f, 7.0f, m_theme_.textMuted, "Edit");
+    addText(drawList, 200.0f, 7.0f, m_theme_.textMuted, "Render");
 
-    drawButton({12.0f, m_Layout.workspaceTabs.y + 3.0f, 66.0f, 24.0f},
-               m_State.activeWorkspace == BlenderWorkspace::Layout, "Layout");
-    drawButton({84.0f, m_Layout.workspaceTabs.y + 3.0f, 88.0f, 24.0f},
-               m_State.activeWorkspace == BlenderWorkspace::Modeling, "Modeling");
-    drawButton({178.0f, m_Layout.workspaceTabs.y + 3.0f, 80.0f, 24.0f},
-               m_State.activeWorkspace == BlenderWorkspace::Shading, "Shading");
-    drawButton({264.0f, m_Layout.workspaceTabs.y + 3.0f, 96.0f, 24.0f},
-               m_State.activeWorkspace == BlenderWorkspace::Rendering, "Rendering");
+    drawButton({12.0f, m_layout_.workspaceTabs.y + 3.0f, 66.0f, 24.0f},
+               m_state_.activeWorkspace == BlenderWorkspace::Layout, "Layout");
+    drawButton({84.0f, m_layout_.workspaceTabs.y + 3.0f, 88.0f, 24.0f},
+               m_state_.activeWorkspace == BlenderWorkspace::Modeling, "Modeling");
+    drawButton({178.0f, m_layout_.workspaceTabs.y + 3.0f, 80.0f, 24.0f},
+               m_state_.activeWorkspace == BlenderWorkspace::Shading, "Shading");
+    drawButton({264.0f, m_layout_.workspaceTabs.y + 3.0f, 96.0f, 24.0f},
+               m_state_.activeWorkspace == BlenderWorkspace::Rendering, "Rendering");
 
-    const float toolX = m_Layout.toolbar.x + 8.0f;
-    const float toolW = m_Layout.toolbar.width - 16.0f;
-    drawButton({toolX, m_Layout.toolbar.y + 10.0f, toolW, 40.0f}, false, "Open");
-    drawButton({toolX, m_Layout.toolbar.y + 62.0f, toolW, 40.0f},
-               m_State.viewport.wireframeShading, "Wire");
-    drawButton({toolX, m_Layout.toolbar.y + 114.0f, toolW, 40.0f},
-               m_State.viewport.showGrid, "Grid");
-    drawButton({toolX, m_Layout.toolbar.y + 166.0f, toolW, 40.0f}, false, "Focus");
+    const float toolX = m_layout_.toolbar.x + 8.0f;
+    const float toolW = m_layout_.toolbar.width - 16.0f;
+    drawButton({toolX, m_layout_.toolbar.y + 10.0f, toolW, 40.0f}, false, "Open");
+    drawButton({toolX, m_layout_.toolbar.y + 62.0f, toolW, 40.0f},
+               m_state_.viewport.wireframeShading, "Wire");
+    drawButton({toolX, m_layout_.toolbar.y + 114.0f, toolW, 40.0f},
+               m_state_.viewport.showGrid, "Grid");
+    drawButton({toolX, m_layout_.toolbar.y + 166.0f, toolW, 40.0f}, false, "Focus");
 
-    AddText(drawList, m_Layout.outliner.x + 12.0f, m_Layout.outliner.y + 12.0f,
-            m_Theme.textPrimary, "Outliner");
-    AddFilledRect(drawList, {m_Layout.outliner.x + 8.0f, m_Layout.outliner.y + 32.0f,
-                  m_Layout.outliner.width - 16.0f, 30.0f}, m_Theme.regionAltBackground);
-    AddStrokeRect(drawList, {m_Layout.outliner.x + 8.0f, m_Layout.outliner.y + 32.0f,
-                    m_Layout.outliner.width - 16.0f, 30.0f}, m_Theme.border);
-    AddText(drawList, m_Layout.outliner.x + 12.0f, m_Layout.outliner.y + 36.0f,
-            m_Theme.textMuted, model.sceneName.empty() ? "Scene" : model.sceneName);
-    AddText(drawList, m_Layout.outliner.x + 12.0f, m_Layout.outliner.y + 58.0f,
-            m_Theme.textMuted, "Entities: " + std::to_string(model.entityCount));
+    addText(drawList, m_layout_.outliner.x + 12.0f, m_layout_.outliner.y + 12.0f,
+            m_theme_.textPrimary, "Outliner");
+    addFilledRect(drawList, {m_layout_.outliner.x + 8.0f, m_layout_.outliner.y + 32.0f,
+                  m_layout_.outliner.width - 16.0f, 30.0f}, m_theme_.regionAltBackground);
+    addStrokeRect(drawList, {m_layout_.outliner.x + 8.0f, m_layout_.outliner.y + 32.0f,
+                    m_layout_.outliner.width - 16.0f, 30.0f}, m_theme_.border);
+    addText(drawList, m_layout_.outliner.x + 12.0f, m_layout_.outliner.y + 36.0f,
+            m_theme_.textMuted, model.sceneName.empty() ? "Scene" : model.sceneName);
+    addText(drawList, m_layout_.outliner.x + 12.0f, m_layout_.outliner.y + 58.0f,
+            m_theme_.textMuted, "Entities: " + std::to_string(model.entityCount));
     if (!model.selectedEntityName.empty()) {
-        AddFilledRect(drawList, {m_Layout.outliner.x + 8.0f, m_Layout.outliner.y + 74.0f,
-                      m_Layout.outliner.width - 16.0f, 26.0f}, m_Theme.accentSoft);
-        AddStrokeRect(drawList, {m_Layout.outliner.x + 8.0f, m_Layout.outliner.y + 74.0f,
-                        m_Layout.outliner.width - 16.0f, 26.0f}, m_Theme.accent);
-        AddText(drawList, m_Layout.outliner.x + 14.0f, m_Layout.outliner.y + 80.0f,
-                m_Theme.textPrimary, model.selectedEntityName);
+        addFilledRect(drawList, {m_layout_.outliner.x + 8.0f, m_layout_.outliner.y + 74.0f,
+                      m_layout_.outliner.width - 16.0f, 26.0f}, m_theme_.accentSoft);
+        addStrokeRect(drawList, {m_layout_.outliner.x + 8.0f, m_layout_.outliner.y + 74.0f,
+                        m_layout_.outliner.width - 16.0f, 26.0f}, m_theme_.accent);
+        addText(drawList, m_layout_.outliner.x + 14.0f, m_layout_.outliner.y + 80.0f,
+                m_theme_.textPrimary, model.selectedEntityName);
     }
 
-    AddText(drawList, m_Layout.viewportHeader.x + 12.0f, m_Layout.viewportHeader.y + 8.0f,
-            m_Theme.textPrimary, "3D Viewport");
-    AddText(drawList, m_Layout.viewportHeader.x + 140.0f, m_Layout.viewportHeader.y + 8.0f,
-            m_Theme.textMuted, m_State.viewport.usePerspective ? "Perspective" : "Orthographic");
-    AddText(drawList, m_Layout.viewportHeader.x + 260.0f, m_Layout.viewportHeader.y + 8.0f,
-            m_Theme.textMuted, m_State.viewport.wireframeShading ? "Wireframe" : "Solid");
+    addText(drawList, m_layout_.viewportHeader.x + 12.0f, m_layout_.viewportHeader.y + 8.0f,
+            m_theme_.textPrimary, "3D Viewport");
+    addText(drawList, m_layout_.viewportHeader.x + 140.0f, m_layout_.viewportHeader.y + 8.0f,
+            m_theme_.textMuted, m_state_.viewport.usePerspective ? "Perspective" : "Orthographic");
+    addText(drawList, m_layout_.viewportHeader.x + 260.0f, m_layout_.viewportHeader.y + 8.0f,
+            m_theme_.textMuted, m_state_.viewport.wireframeShading ? "Wireframe" : "Solid");
 
-    AddText(drawList, m_Layout.viewport.x + 24.0f, m_Layout.viewport.y + 24.0f,
-            m_Theme.textPrimary, "Independent Blender-like UI");
-    AddText(drawList, m_Layout.viewport.x + 24.0f, m_Layout.viewport.y + 48.0f,
-            m_Theme.textMuted, "This region is intended for project-owned DX/OpenGL UI rendering.");
-    AddText(drawList, m_Layout.viewport.x + 24.0f, m_Layout.viewport.y + 72.0f,
-            m_Theme.textMuted, std::string("Selected: ")
+    addText(drawList, m_layout_.viewport.x + 24.0f, m_layout_.viewport.y + 24.0f,
+            m_theme_.textPrimary, "Independent Blender-like UI");
+    addText(drawList, m_layout_.viewport.x + 24.0f, m_layout_.viewport.y + 48.0f,
+            m_theme_.textMuted, "This region is intended for project-owned DX/OpenGL UI rendering.");
+    addText(drawList, m_layout_.viewport.x + 24.0f, m_layout_.viewport.y + 72.0f,
+            m_theme_.textMuted, std::string("Selected: ")
             + (model.selectedEntityName.empty() ? std::string("None") : model.selectedEntityName));
-    AddFilledRect(drawList, {m_Layout.viewport.x + 24.0f, m_Layout.viewport.y + 116.0f, 168.0f, 28.0f},
-                  m_Theme.regionBackground);
-    AddStrokeRect(drawList, {m_Layout.viewport.x + 24.0f, m_Layout.viewport.y + 116.0f, 168.0f, 28.0f},
-                  m_Theme.border);
-    AddText(drawList, m_Layout.viewport.x + 34.0f, m_Layout.viewport.y + 123.0f,
-            m_Theme.textMuted, "Click Select  Drag Orbit");
-    AddFilledRect(drawList, {m_Layout.viewport.x + 24.0f, m_Layout.viewport.y + 152.0f, 156.0f, 28.0f},
-                  m_Theme.regionBackground);
-    AddStrokeRect(drawList, {m_Layout.viewport.x + 24.0f, m_Layout.viewport.y + 152.0f, 156.0f, 28.0f},
-                  m_Theme.border);
-    AddText(drawList, m_Layout.viewport.x + 34.0f, m_Layout.viewport.y + 159.0f,
-            m_Theme.textMuted, "Scroll Dolly");
+    addFilledRect(drawList, {m_layout_.viewport.x + 24.0f, m_layout_.viewport.y + 116.0f, 168.0f, 28.0f},
+                  m_theme_.regionBackground);
+    addStrokeRect(drawList, {m_layout_.viewport.x + 24.0f, m_layout_.viewport.y + 116.0f, 168.0f, 28.0f},
+                  m_theme_.border);
+    addText(drawList, m_layout_.viewport.x + 34.0f, m_layout_.viewport.y + 123.0f,
+            m_theme_.textMuted, "Click Select  Drag Orbit");
+    addFilledRect(drawList, {m_layout_.viewport.x + 24.0f, m_layout_.viewport.y + 152.0f, 156.0f, 28.0f},
+                  m_theme_.regionBackground);
+    addStrokeRect(drawList, {m_layout_.viewport.x + 24.0f, m_layout_.viewport.y + 152.0f, 156.0f, 28.0f},
+                  m_theme_.border);
+    addText(drawList, m_layout_.viewport.x + 34.0f, m_layout_.viewport.y + 159.0f,
+            m_theme_.textMuted, "Scroll Dolly");
 
-    AddText(drawList, m_Layout.properties.x + 12.0f, m_Layout.properties.y + 12.0f,
-            m_Theme.textPrimary, "Properties");
-    drawButton({m_Layout.properties.x + 12.0f, m_Layout.properties.y + 34.0f, 62.0f, 24.0f}, true, "Model");
-    drawButton({m_Layout.properties.x + 80.0f, m_Layout.properties.y + 34.0f, 78.0f, 24.0f}, false, "Material");
-    drawButton({m_Layout.properties.x + 164.0f, m_Layout.properties.y + 34.0f, 68.0f, 24.0f}, false, "Render");
+    addText(drawList, m_layout_.properties.x + 12.0f, m_layout_.properties.y + 12.0f,
+            m_theme_.textPrimary, "Properties");
+    drawButton({m_layout_.properties.x + 12.0f, m_layout_.properties.y + 34.0f, 62.0f, 24.0f}, true, "Model");
+    drawButton({m_layout_.properties.x + 80.0f, m_layout_.properties.y + 34.0f, 78.0f, 24.0f}, false, "Material");
+    drawButton({m_layout_.properties.x + 164.0f, m_layout_.properties.y + 34.0f, 68.0f, 24.0f}, false, "Render");
 
-    AddFilledRect(drawList, {m_Layout.properties.x + 12.0f, m_Layout.properties.y + 74.0f,
-                  m_Layout.properties.width - 24.0f, 96.0f}, m_Theme.regionAltBackground);
-    AddStrokeRect(drawList, {m_Layout.properties.x + 12.0f, m_Layout.properties.y + 74.0f,
-                    m_Layout.properties.width - 24.0f, 96.0f}, m_Theme.border);
-    AddText(drawList, m_Layout.properties.x + 22.0f, m_Layout.properties.y + 84.0f,
-            m_Theme.textPrimary, "Selection");
-    AddText(drawList, m_Layout.properties.x + 22.0f, m_Layout.properties.y + 108.0f,
-            m_Theme.textMuted, "Name");
-    AddText(drawList, m_Layout.properties.x + 120.0f, m_Layout.properties.y + 108.0f,
-            m_Theme.textPrimary, model.selectedEntityName.empty() ? "None" : model.selectedEntityName);
-    AddText(drawList, m_Layout.properties.x + 22.0f, m_Layout.properties.y + 130.0f,
-            m_Theme.textMuted, "Meshes");
-    AddText(drawList, m_Layout.properties.x + 120.0f, m_Layout.properties.y + 130.0f,
-            m_Theme.textPrimary, std::to_string(model.meshCount));
-    AddText(drawList, m_Layout.properties.x + 22.0f, m_Layout.properties.y + 152.0f,
-            m_Theme.textMuted, "Shading");
-    AddText(drawList, m_Layout.properties.x + 120.0f, m_Layout.properties.y + 152.0f,
-            m_Theme.textPrimary, m_State.viewport.wireframeShading ? "Wireframe" : "Solid");
+    addFilledRect(drawList, {m_layout_.properties.x + 12.0f, m_layout_.properties.y + 74.0f,
+                  m_layout_.properties.width - 24.0f, 96.0f}, m_theme_.regionAltBackground);
+    addStrokeRect(drawList, {m_layout_.properties.x + 12.0f, m_layout_.properties.y + 74.0f,
+                    m_layout_.properties.width - 24.0f, 96.0f}, m_theme_.border);
+    addText(drawList, m_layout_.properties.x + 22.0f, m_layout_.properties.y + 84.0f,
+            m_theme_.textPrimary, "Selection");
+    addText(drawList, m_layout_.properties.x + 22.0f, m_layout_.properties.y + 108.0f,
+            m_theme_.textMuted, "Name");
+    addText(drawList, m_layout_.properties.x + 120.0f, m_layout_.properties.y + 108.0f,
+            m_theme_.textPrimary, model.selectedEntityName.empty() ? "None" : model.selectedEntityName);
+    addText(drawList, m_layout_.properties.x + 22.0f, m_layout_.properties.y + 130.0f,
+            m_theme_.textMuted, "Meshes");
+    addText(drawList, m_layout_.properties.x + 120.0f, m_layout_.properties.y + 130.0f,
+            m_theme_.textPrimary, std::to_string(model.meshCount));
+    addText(drawList, m_layout_.properties.x + 22.0f, m_layout_.properties.y + 152.0f,
+            m_theme_.textMuted, "Shading");
+    addText(drawList, m_layout_.properties.x + 120.0f, m_layout_.properties.y + 152.0f,
+            m_theme_.textPrimary, m_state_.viewport.wireframeShading ? "Wireframe" : "Solid");
 
-    AddFilledRect(drawList, {m_Layout.properties.x + 12.0f, m_Layout.properties.y + 182.0f,
-                  m_Layout.properties.width - 24.0f, 84.0f}, m_Theme.regionAltBackground);
-    AddStrokeRect(drawList, {m_Layout.properties.x + 12.0f, m_Layout.properties.y + 182.0f,
-                    m_Layout.properties.width - 24.0f, 84.0f}, m_Theme.border);
-    AddText(drawList, m_Layout.properties.x + 22.0f, m_Layout.properties.y + 192.0f,
-            m_Theme.textPrimary, "Viewport");
-    AddText(drawList, m_Layout.properties.x + 22.0f, m_Layout.properties.y + 216.0f,
-            m_Theme.textMuted, "Grid");
-    AddText(drawList, m_Layout.properties.x + 120.0f, m_Layout.properties.y + 216.0f,
-            m_Theme.textPrimary, model.renderSettings.showGrid ? "Enabled" : "Disabled");
-    AddText(drawList, m_Layout.properties.x + 22.0f, m_Layout.properties.y + 238.0f,
-            m_Theme.textMuted, "Mode");
-    AddText(drawList, m_Layout.properties.x + 120.0f, m_Layout.properties.y + 238.0f,
-            m_Theme.textPrimary, model.renderMode == RenderMode::Wireframe ? "Wireframe" : "Solid");
+    addFilledRect(drawList, {m_layout_.properties.x + 12.0f, m_layout_.properties.y + 182.0f,
+                  m_layout_.properties.width - 24.0f, 84.0f}, m_theme_.regionAltBackground);
+    addStrokeRect(drawList, {m_layout_.properties.x + 12.0f, m_layout_.properties.y + 182.0f,
+                    m_layout_.properties.width - 24.0f, 84.0f}, m_theme_.border);
+    addText(drawList, m_layout_.properties.x + 22.0f, m_layout_.properties.y + 192.0f,
+            m_theme_.textPrimary, "Viewport");
+    addText(drawList, m_layout_.properties.x + 22.0f, m_layout_.properties.y + 216.0f,
+            m_theme_.textMuted, "Grid");
+    addText(drawList, m_layout_.properties.x + 120.0f, m_layout_.properties.y + 216.0f,
+            m_theme_.textPrimary, model.renderSettings.showGrid ? "Enabled" : "Disabled");
+    addText(drawList, m_layout_.properties.x + 22.0f, m_layout_.properties.y + 238.0f,
+            m_theme_.textMuted, "Mode");
+    addText(drawList, m_layout_.properties.x + 120.0f, m_layout_.properties.y + 238.0f,
+            m_theme_.textPrimary, model.renderMode == RenderMode::Wireframe ? "Wireframe" : "Solid");
 
-    AddText(drawList, m_Layout.statusBar.x + 10.0f, m_Layout.statusBar.y + 5.0f,
-            m_Theme.textMuted,
+    addText(drawList, m_layout_.statusBar.x + 10.0f, m_layout_.statusBar.y + 5.0f,
+            m_theme_.textMuted,
             "Scene objects: " + std::to_string(model.entityCount) + " | Resolution: "
-            + std::to_string(m_ViewportWidth) + "x" + std::to_string(m_ViewportHeight));
+            + std::to_string(m_viewport_width_) + "x" + std::to_string(m_viewport_height_));
 }
 
 BlenderHitResult BlenderUI::HitTest(const BlenderInputState& input) const
 {
     BlenderHitResult result;
 
-    if (Contains(m_Layout.topBar, input.mouseX, input.mouseY)) {
+    if (contains(m_layout_.topBar, input.mouseX, input.mouseY)) {
         result.region = BlenderRegion::TopBar;
         result.hit = true;
         return result;
     }
 
-    if (Contains(m_Layout.workspaceTabs, input.mouseX, input.mouseY)) {
+    if (contains(m_layout_.workspaceTabs, input.mouseX, input.mouseY)) {
         result.region = BlenderRegion::WorkspaceTabs;
         result.hit = true;
         if (input.leftReleased) {
@@ -268,11 +268,11 @@ BlenderHitResult BlenderUI::HitTest(const BlenderInputState& input) const
         return result;
     }
 
-    if (Contains(m_Layout.toolbar, input.mouseX, input.mouseY)) {
+    if (contains(m_layout_.toolbar, input.mouseX, input.mouseY)) {
         result.region = BlenderRegion::Toolbar;
         result.hit = true;
         if (input.leftReleased) {
-            const float localY = input.mouseY - m_Layout.toolbar.y;
+            const float localY = input.mouseY - m_layout_.toolbar.y;
             if (localY < 56.0f) {
                 result.command = BlenderCommand::OpenModel;
             } else if (localY < 112.0f) {
@@ -286,31 +286,31 @@ BlenderHitResult BlenderUI::HitTest(const BlenderInputState& input) const
         return result;
     }
 
-    if (Contains(m_Layout.outliner, input.mouseX, input.mouseY)) {
+    if (contains(m_layout_.outliner, input.mouseX, input.mouseY)) {
         result.region = BlenderRegion::Outliner;
         result.hit = true;
         return result;
     }
 
-    if (Contains(m_Layout.viewportHeader, input.mouseX, input.mouseY)) {
+    if (contains(m_layout_.viewportHeader, input.mouseX, input.mouseY)) {
         result.region = BlenderRegion::ViewportHeader;
         result.hit = true;
         return result;
     }
 
-    if (Contains(m_Layout.viewport, input.mouseX, input.mouseY)) {
+    if (contains(m_layout_.viewport, input.mouseX, input.mouseY)) {
         result.region = BlenderRegion::Viewport;
         result.hit = true;
         return result;
     }
 
-    if (Contains(m_Layout.properties, input.mouseX, input.mouseY)) {
+    if (contains(m_layout_.properties, input.mouseX, input.mouseY)) {
         result.region = BlenderRegion::Properties;
         result.hit = true;
         return result;
     }
 
-    if (Contains(m_Layout.statusBar, input.mouseX, input.mouseY)) {
+    if (contains(m_layout_.statusBar, input.mouseX, input.mouseY)) {
         result.region = BlenderRegion::StatusBar;
         result.hit = true;
         return result;
@@ -323,35 +323,35 @@ void BlenderUI::OnCommand(const BlenderCommandEvent& event)
 {
     switch (event.command) {
     case BlenderCommand::ToggleWireframe:
-        m_State.viewport.wireframeShading = !m_State.viewport.wireframeShading;
+        m_state_.viewport.wireframeShading = !m_state_.viewport.wireframeShading;
         break;
     case BlenderCommand::ToggleGrid:
-        m_State.viewport.showGrid = !m_State.viewport.showGrid;
+        m_state_.viewport.showGrid = !m_state_.viewport.showGrid;
         break;
     case BlenderCommand::SetWorkspaceLayout:
-        m_State.activeWorkspace = BlenderWorkspace::Layout;
-        ApplyWorkspaceDefaults();
+        m_state_.activeWorkspace = BlenderWorkspace::Layout;
+        applyWorkspaceDefaults();
         break;
     case BlenderCommand::SetWorkspaceModeling:
-        m_State.activeWorkspace = BlenderWorkspace::Modeling;
-        ApplyWorkspaceDefaults();
+        m_state_.activeWorkspace = BlenderWorkspace::Modeling;
+        applyWorkspaceDefaults();
         break;
     case BlenderCommand::SetWorkspaceShading:
-        m_State.activeWorkspace = BlenderWorkspace::Shading;
-        ApplyWorkspaceDefaults();
+        m_state_.activeWorkspace = BlenderWorkspace::Shading;
+        applyWorkspaceDefaults();
         break;
     case BlenderCommand::SetWorkspaceRendering:
-        m_State.activeWorkspace = BlenderWorkspace::Rendering;
-        ApplyWorkspaceDefaults();
+        m_state_.activeWorkspace = BlenderWorkspace::Rendering;
+        applyWorkspaceDefaults();
         break;
     default:
         break;
     }
 }
 
-void BlenderUI::ResetDefaultPanels()
+void BlenderUI::resetDefaultPanels()
 {
-    m_State.propertiesPanels = {
+    m_state_.propertiesPanels = {
         {BlenderPanelKind::Scene, "Scene", true},
         {BlenderPanelKind::Object, "Object", true},
         {BlenderPanelKind::Material, "Material", true},
@@ -360,45 +360,45 @@ void BlenderUI::ResetDefaultPanels()
     };
 }
 
-void BlenderUI::ApplyWorkspaceDefaults()
+void BlenderUI::applyWorkspaceDefaults()
 {
-    switch (m_State.activeWorkspace) {
+    switch (m_state_.activeWorkspace) {
     case BlenderWorkspace::Layout:
-        m_State.viewport.showOverlays = true;
-        m_State.viewport.wireframeShading = false;
+        m_state_.viewport.showOverlays = true;
+        m_state_.viewport.wireframeShading = false;
         break;
     case BlenderWorkspace::Modeling:
-        m_State.viewport.showOverlays = true;
-        m_State.viewport.wireframeShading = true;
+        m_state_.viewport.showOverlays = true;
+        m_state_.viewport.wireframeShading = true;
         break;
     case BlenderWorkspace::Shading:
-        m_State.viewport.showOverlays = false;
-        m_State.viewport.wireframeShading = false;
+        m_state_.viewport.showOverlays = false;
+        m_state_.viewport.wireframeShading = false;
         break;
     case BlenderWorkspace::Rendering:
-        m_State.viewport.showStats = false;
-        m_State.viewport.showOverlays = false;
+        m_state_.viewport.showStats = false;
+        m_state_.viewport.showOverlays = false;
         break;
     }
 }
 
-bool BlenderUI::Contains(const BlenderRect& rect, float x, float y)
+bool BlenderUI::contains(const BlenderRect& rect, float x, float y)
 {
     return x >= rect.x && x <= (rect.x + rect.width) && y >= rect.y && y <= (rect.y + rect.height);
 }
 
-void BlenderUI::AddFilledRect(BlenderDrawList& drawList, const BlenderRect& rect, const BlenderColor& color)
+void BlenderUI::addFilledRect(BlenderDrawList& drawList, const BlenderRect& rect, const BlenderColor& color)
 {
     drawList.commands.push_back({BlenderDrawCommandType::FillRect, rect, color, "", 1.0f, 13.0f});
 }
 
-void BlenderUI::AddStrokeRect(BlenderDrawList& drawList, const BlenderRect& rect, const BlenderColor& color,
+void BlenderUI::addStrokeRect(BlenderDrawList& drawList, const BlenderRect& rect, const BlenderColor& color,
                               float thickness)
 {
     drawList.commands.push_back({BlenderDrawCommandType::StrokeRect, rect, color, "", thickness, 13.0f});
 }
 
-void BlenderUI::AddText(BlenderDrawList& drawList, float x, float y, const BlenderColor& color,
+void BlenderUI::addText(BlenderDrawList& drawList, float x, float y, const BlenderColor& color,
                         const std::string& text, float fontSize)
 {
     drawList.commands.push_back({BlenderDrawCommandType::Text, {x, y, 0.0f, 0.0f}, color, text, 1.0f, fontSize});
